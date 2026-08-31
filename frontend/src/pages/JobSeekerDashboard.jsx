@@ -1,10 +1,37 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import JobSeekerSetupModal from "../components/JobSeekerSetupModal";
 import { showToast } from "../components/ToastContainer";
+import {
+  removeRecommendedJob,
+  restoreRecommendedJob,
+} from "../utils/recommendedFeed";
+
+const formatDate = (dateString) => {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffTime = Math.abs(now - date);
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  const diffHours = Math.floor(diffTime / (1000 * 60 * 60));
+  const diffMinutes = Math.floor(diffTime / (1000 * 60));
+
+  if (diffMinutes < 60)
+    return `${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""} ago`;
+  if (diffHours < 24)
+    return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
+  if (diffDays === 1) return "1 day ago";
+  if (diffDays < 7) return `${diffDays} days ago`;
+  if (diffDays < 30)
+    return `${Math.floor(diffDays / 7)} week${
+      Math.floor(diffDays / 7) !== 1 ? "s" : ""
+    } ago`;
+  return `${Math.floor(diffDays / 30)} month${
+    Math.floor(diffDays / 30) !== 1 ? "s" : ""
+  } ago`;
+};
 
 function JobSeekerDashboard() {
   const { user, logout, updateUser } = useAuth();
@@ -19,16 +46,15 @@ function JobSeekerDashboard() {
   });
   const [recentApplications, setRecentApplications] = useState([]);
   const [recommendedJobs, setRecommendedJobs] = useState([]);
-  const [recommendationBasis, setRecommendationBasis] = useState("general");
+  const [feedPagination, setFeedPagination] = useState(null);
+  const [feedPage, setFeedPage] = useState(1);
+  const [dismissedJob, setDismissedJob] = useState(null);
+  const [feedError, setFeedError] = useState(null);
+  const [isFeedLoading, setIsFeedLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    checkProfileCompletion();
-    fetchDashboardData();
-  }, []);
-
-  const checkProfileCompletion = () => {
+  const checkProfileCompletion = useCallback(() => {
     // Check if basic profile info is missing
     const hasBasicInfo = user?.profile?.phone && user?.profile?.location;
     const hasProfessionalInfo = user?.jobSeekerProfile?.headline && user?.jobSeekerProfile?.experienceLevel;
@@ -51,7 +77,7 @@ function JobSeekerDashboard() {
       }
       setShowProfileSetup(true);
     }
-  };
+  }, [user]);
 
   const handleProfileSetupComplete = (profileData) => {
     // Update user context with new profile data
@@ -88,11 +114,55 @@ function JobSeekerDashboard() {
     setShowProfileSetup(false);
   };
 
-  useEffect(() => {
-    fetchDashboardData();
+  const fetchRecommendedJobs = useCallback(async (page = 1) => {
+    setIsFeedLoading(true);
+    setFeedError(null);
+
+    try {
+      const token = sessionStorage.getItem("jobbridge_token");
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL}/jobs/recommended?page=${page}&limit=3`,
+        {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.message || "Unable to load recommendations");
+      }
+
+      const jobs = payload.data.jobs.map((job) => ({
+        ...job,
+        company:
+          job.companyName ||
+          job.company?.employerProfile?.companyName ||
+          "N/A",
+        posted: formatDate(job.createdAt),
+        salary: job.salary && (job.salary.min || job.salary.max)
+          ? `${job.salary.currency === "NPR" ? "NPR " : "$"}${
+              job.salary.min ? Math.round(job.salary.min / 1000) : ""
+            }${job.salary.min && job.salary.max ? "k - " : job.salary.min ? "k+" : "Up to "}${
+              job.salary.max ? Math.round(job.salary.max / 1000) + "k" : ""
+            }`
+          : "Competitive",
+      }));
+
+      setRecommendedJobs(jobs);
+      setFeedPagination(payload.data.pagination);
+      setFeedPage(page);
+    } catch (fetchError) {
+      console.error("Error fetching recommended jobs:", fetchError);
+      setFeedError(fetchError.message || "Unable to load recommendations.");
+    } finally {
+      setIsFeedLoading(false);
+    }
   }, []);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
@@ -109,13 +179,6 @@ function JobSeekerDashboard() {
         { headers }
       );
       const applicationsData = await applicationsResponse.json();
-
-      // Fetch recommended jobs based on user preferences
-      const jobsResponse = await fetch(
-        `${import.meta.env.VITE_API_URL}/jobs/recommended?limit=3`,
-        { headers }
-      );
-      const jobsData = await jobsResponse.json();
 
       // Fetch profile view statistics
       const profileViewsResponse = await fetch(
@@ -173,54 +236,102 @@ function JobSeekerDashboard() {
         }));
       }
 
-      if (jobsData.success) {
-        const jobs = jobsData.data.jobs.map((job) => ({
-          ...job,
-          company:
-            job.companyName ||
-            job.company?.employerProfile?.companyName ||
-            "N/A",
-          posted: formatDate(job.createdAt),
-          salary: job.salary && (job.salary.min || job.salary.max)
-            ? `${job.salary.currency === 'NPR' ? 'NPR ' : '$'}${
-                job.salary.min ? Math.round(job.salary.min / 1000) : ''
-              }${job.salary.min && job.salary.max ? 'k - ' : job.salary.min ? 'k+' : 'Up to '}${
-                job.salary.max ? Math.round(job.salary.max / 1000) + 'k' : ''
-              }`
-            : "Competitive",
-        }));
-        setRecommendedJobs(jobs);
-        setRecommendationBasis(jobsData.data.recommendationBasis || "general");
-      }
     } catch (error) {
       console.error("Error fetching dashboard data:", error);
       setError("Failed to load dashboard data. Please try again.");
     } finally {
       setIsLoading(false);
     }
+
+    await fetchRecommendedJobs(1);
+  }, [fetchRecommendedJobs, user?.id]);
+
+  useEffect(() => {
+    checkProfileCompletion();
+    fetchDashboardData();
+  }, [checkProfileCompletion, fetchDashboardData]);
+
+  const updateFeedTotal = (change) => {
+    setFeedPagination((current) => {
+      if (!current) return current;
+
+      const totalJobs = Math.max(0, current.totalJobs + change);
+      return {
+        ...current,
+        totalJobs,
+        totalPages: Math.ceil(totalJobs / 3),
+        hasNext: feedPage * 3 < totalJobs,
+        hasPrev: feedPage > 1,
+      };
+    });
   };
 
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffTime = Math.abs(now - date);
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    const diffHours = Math.floor(diffTime / (1000 * 60 * 60));
-    const diffMinutes = Math.floor(diffTime / (1000 * 60));
+  const dismissRecommendedJob = async (jobId) => {
+    const removed = removeRecommendedJob(recommendedJobs, jobId);
+    if (!removed.removedJob) return;
 
-    if (diffMinutes < 60)
-      return `${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""} ago`;
-    if (diffHours < 24)
-      return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
-    if (diffDays === 1) return "1 day ago";
-    if (diffDays < 7) return `${diffDays} days ago`;
-    if (diffDays < 30)
-      return `${Math.floor(diffDays / 7)} week${
-        Math.floor(diffDays / 7) !== 1 ? "s" : ""
-      } ago`;
-    return `${Math.floor(diffDays / 30)} month${
-      Math.floor(diffDays / 30) !== 1 ? "s" : ""
-    } ago`;
+    setRecommendedJobs(removed.jobs);
+    setDismissedJob(removed);
+    setFeedError(null);
+
+    try {
+      const token = sessionStorage.getItem("jobbridge_token");
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL}/jobs/${jobId}/not-interested`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      const payload = await response.json();
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.message || "Unable to hide this job");
+      }
+      updateFeedTotal(-1);
+    } catch (requestError) {
+      setRecommendedJobs((jobs) =>
+        restoreRecommendedJob(jobs, removed.removedJob, removed.index),
+      );
+      setDismissedJob(null);
+      setFeedError(requestError.message || "Unable to hide this job.");
+    }
+  };
+
+  const undoDismissal = async () => {
+    if (!dismissedJob?.removedJob) return;
+
+    try {
+      const token = sessionStorage.getItem("jobbridge_token");
+      const response = await fetch(
+        `${import.meta.env.VITE_API_URL}/jobs/${dismissedJob.removedJob._id}/not-interested`,
+        {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      const payload = await response.json();
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.message || "Unable to restore this job");
+      }
+
+      setRecommendedJobs((jobs) =>
+        restoreRecommendedJob(
+          jobs,
+          dismissedJob.removedJob,
+          dismissedJob.index,
+        ),
+      );
+      updateFeedTotal(1);
+      setDismissedJob(null);
+    } catch (requestError) {
+      setFeedError(requestError.message || "Unable to restore this job.");
+    }
   };
 
   const getStatusColor = (status) => {
@@ -547,11 +658,9 @@ function JobSeekerDashboard() {
                     <h2 className="text-2xl font-bold text-slate-100">
                       Recommended for You
                     </h2>
-                    {user?.jobSeekerProfile?.jobPreferences?.categories?.length > 0 && (
-                      <p className="text-sm text-slate-400 mt-1">
-                        Based on your preferred categories: {user.jobSeekerProfile.jobPreferences.categories.join(", ")}
-                      </p>
-                    )}
+                    <p className="text-sm text-slate-400 mt-1">
+                      A balanced mix of strong matches and recent opportunities.
+                    </p>
                   </div>
                   <button
                     onClick={() => navigate("/job-listings")}
@@ -561,7 +670,26 @@ function JobSeekerDashboard() {
                   </button>
                 </div>
                 <div className="space-y-4">
-                  {recommendedJobs.length > 0 ? (
+                  {feedError && (
+                    <div
+                      role="alert"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-200"
+                    >
+                      <span>{feedError}</span>
+                      <button
+                        type="button"
+                        onClick={() => fetchRecommendedJobs(feedPage)}
+                        className="font-semibold text-red-100 underline"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  {isFeedLoading && recommendedJobs.length === 0 ? (
+                    <div className="py-8 text-center text-sm text-slate-400">
+                      Finding jobs that fit you…
+                    </div>
+                  ) : recommendedJobs.length > 0 ? (
                     recommendedJobs.map((job) => (
                       <div
                         key={job._id}
@@ -573,15 +701,12 @@ function JobSeekerDashboard() {
                               <h3 className="font-semibold text-slate-100">
                                 {job.title}
                               </h3>
-                              {recommendationBasis === "preferences" && 
-                               user?.jobSeekerProfile?.jobPreferences?.categories?.includes(job.category) && (
-                                <span className="px-2 py-1 bg-primary-500/20 text-primary-400 text-xs rounded-full border border-primary-500/30">
-                                  Match
-                                </span>
-                              )}
                             </div>
                             <p className="text-primary-400 text-sm font-medium">
                               {job.company}
+                            </p>
+                            <p className="text-xs font-medium text-primary-300 mt-2">
+                              {job.recommendationReason || "Recently posted"}
                             </p>
                             <div className="flex items-center gap-2 mt-1">
                               <span className="px-2 py-1 bg-slate-700/50 text-slate-300 text-xs rounded-full capitalize">
@@ -611,11 +736,21 @@ function JobSeekerDashboard() {
                         </div>
                         <div className="flex gap-3">
                           <button
+                            type="button"
                             onClick={() => navigate(`/job-details/${job._id}`)}
                             className="btn-primary text-sm px-4 py-2 w-full"
                           >
                             View Details
                           </button>
+                          {!job.isSaved && (
+                            <button
+                              type="button"
+                              onClick={() => dismissRecommendedJob(job._id)}
+                              className="btn-secondary text-sm px-4 py-2 whitespace-nowrap"
+                            >
+                              Not interested
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))
@@ -635,27 +770,54 @@ function JobSeekerDashboard() {
                         />
                       </svg>
                       <p className="text-slate-400 mb-4">
-                        {user?.jobSeekerProfile?.jobPreferences?.categories?.length > 0 
-                          ? "No jobs available in your preferred categories"
-                          : "Set your job preferences to get personalized recommendations"
-                        }
+                        You’re all caught up—check back soon for new opportunities.
                       </p>
                       <div className="flex gap-3 justify-center">
-                        {!user?.jobSeekerProfile?.jobPreferences?.categories?.length && (
-                          <button
-                            onClick={() => navigate("/profile-settings")}
-                            className="btn-secondary px-4 py-2 text-sm"
-                          >
-                            Set Preferences
-                          </button>
-                        )}
                         <button
+                          type="button"
                           onClick={() => navigate("/job-listings")}
                           className="btn-primary px-4 py-2 text-sm"
                         >
                           Browse All Jobs
                         </button>
                       </div>
+                    </div>
+                  )}
+                  {dismissedJob && (
+                    <div role="status" className="flex items-center gap-2 text-sm text-slate-300">
+                      <span>Job hidden.</span>
+                      <button
+                        type="button"
+                        onClick={undoDismissal}
+                        className="font-semibold text-primary-400 underline hover:text-primary-300"
+                      >
+                        Undo
+                      </button>
+                    </div>
+                  )}
+                  {feedPagination && (feedPagination.hasPrev || feedPagination.hasNext) && (
+                    <div className="flex items-center justify-between pt-2 text-sm">
+                      <button
+                        type="button"
+                        aria-label="Previous recommendation page"
+                        disabled={!feedPagination.hasPrev || isFeedLoading}
+                        onClick={() => fetchRecommendedJobs(feedPage - 1)}
+                        className="text-primary-400 disabled:cursor-not-allowed disabled:text-slate-600"
+                      >
+                        Previous
+                      </button>
+                      <span className="text-slate-500">
+                        Page {feedPagination.currentPage} of {feedPagination.totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Next recommendation page"
+                        disabled={!feedPagination.hasNext || isFeedLoading}
+                        onClick={() => fetchRecommendedJobs(feedPage + 1)}
+                        className="text-primary-400 disabled:cursor-not-allowed disabled:text-slate-600"
+                      >
+                        Next
+                      </button>
                     </div>
                   )}
                 </div>
