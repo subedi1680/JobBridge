@@ -310,8 +310,10 @@ router.get(
         appliedJobs: applications,
       });
       const totalJobs = rankedJobs.length;
+      const totalPages = Math.ceil(totalJobs / limit);
+      const currentPage = totalPages ? Math.min(page, totalPages) : 1;
       const jobs = rankedJobs
-        .slice((page - 1) * limit, page * limit)
+        .slice((currentPage - 1) * limit, currentPage * limit)
         .map(({ job, recommendationReason }) => ({
           ...job,
           recommendationReason,
@@ -323,11 +325,11 @@ router.get(
         data: {
           jobs,
           pagination: {
-            currentPage: page,
-            totalPages: Math.ceil(totalJobs / limit),
+            currentPage,
+            totalPages,
             totalJobs,
-            hasNext: page * limit < totalJobs,
-            hasPrev: page > 1,
+            hasNext: currentPage * limit < totalJobs,
+            hasPrev: currentPage > 1,
           },
         },
       });

@@ -101,6 +101,32 @@ describe("job routes", () => {
     ]);
   });
 
+  test("clamps a feed request beyond the final available page", async () => {
+    const job = {
+      _id: "allowed",
+      status: "active",
+      category: "technology",
+      skills: ["react"],
+      createdAt: "2026-08-30T00:00:00.000Z",
+    };
+    User.findById.mockReturnValue(leanQuery({ jobSeekerProfile: {} }));
+    SavedJob.find.mockReturnValue(leanQuery([]));
+    Application.find.mockReturnValue(leanQuery([]));
+    Job.find.mockReturnValue(leanQuery([job]));
+
+    const response = await fetch(`${baseUrl}/api/jobs/recommended?page=3&limit=1`);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.data.pagination).toMatchObject({
+      currentPage: 1,
+      totalPages: 1,
+    });
+    expect(payload.data.jobs).toEqual([
+      expect.objectContaining({ _id: "allowed" }),
+    ]);
+  });
+
   test("returns a not-found response when dismissing an unknown job", async () => {
     Job.findOne.mockResolvedValue(null);
 
