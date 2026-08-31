@@ -94,7 +94,12 @@ function rankRecommendedJobs({ jobs = [], profile = {}, savedJobs = [], appliedJ
 
   return jobs
     .map((job) => ({ job, ...scoreJob(job, profile, preferences, behavior, now) }))
-    .sort((left, right) => right.score - left.score || new Date(right.job.createdAt) - new Date(left.job.createdAt))
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        new Date(right.job.createdAt) - new Date(left.job.createdAt) ||
+        String(left.job._id).localeCompare(String(right.job._id)),
+    )
     .map(({ job, recommendationReason }) => ({ job, recommendationReason }));
 }
 

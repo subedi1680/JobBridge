@@ -68,4 +68,19 @@ describe("rankRecommendedJobs", () => {
 
     expect(result.recommendationReason).toBe("Recently posted");
   });
+
+  test("orders an otherwise equal result by job ID for stable pagination", () => {
+    const ranked = rankRecommendedJobs({
+      profile: { skills: [], jobPreferences: {} },
+      savedJobs: [],
+      appliedJobs: [],
+      now: new Date("2026-08-31T00:00:00.000Z"),
+      jobs: [
+        { _id: "b", skills: [], createdAt: "2026-08-01T00:00:00.000Z" },
+        { _id: "a", skills: [], createdAt: "2026-08-01T00:00:00.000Z" },
+      ],
+    });
+
+    expect(ranked.map(({ job }) => job._id)).toEqual(["a", "b"]);
+  });
 });

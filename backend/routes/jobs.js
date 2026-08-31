@@ -285,7 +285,12 @@ router.get(
       const dismissedIds = getJobIds(
         savedRecords.filter((record) => record.status === "not_interested"),
       );
-      const appliedIds = getJobIds(applications);
+      const appliedIds = new Set([
+        ...getJobIds(applications),
+        ...getJobIds(
+          savedRecords.filter((record) => record.status === "applied"),
+        ),
+      ]);
       const savedIds = getJobIds(
         savedRecords.filter((record) => record.status === "saved"),
       );
@@ -364,26 +369,35 @@ router.post(
         return res.status(404).json({ success: false, message: "Job not found" });
       }
 
-      const savedRecord = await SavedJob.findOne({
-        user: req.user.id,
-        job: job._id,
-      });
-      if (savedRecord?.status === "saved") {
-        return res.status(409).json({
-          success: false,
-          message: "Saved jobs cannot be dismissed",
-        });
-      }
+      try {
+        await SavedJob.findOneAndUpdate(
+          {
+            user: req.user.id,
+            job: job._id,
+            status: { $nin: ["saved", "applied"] },
+          },
+          {
+            $set: { status: "not_interested" },
+            $setOnInsert: {
+              user: req.user.id,
+              job: job._id,
+            },
+          },
+          { new: true, upsert: true },
+        );
+      } catch (writeError) {
+        if (writeError.code !== 11000) throw writeError;
 
-      if (savedRecord) {
-        savedRecord.status = "not_interested";
-        await savedRecord.save();
-      } else {
-        await SavedJob.create({
+        const savedRecord = await SavedJob.findOne({
           user: req.user.id,
           job: job._id,
-          status: "not_interested",
         });
+        if (savedRecord?.status === "saved" || savedRecord?.status === "applied") {
+          return res.status(409).json({
+            success: false,
+            message: "Saved or applied jobs cannot be dismissed",
+          });
+        }
       }
 
       res.json({ success: true, message: "Job hidden from recommendations" });

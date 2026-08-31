@@ -11,6 +11,7 @@ jest.mock("../models/SavedJob", () => ({
   find: jest.fn(),
   findOne: jest.fn(),
   findOneAndDelete: jest.fn(),
+  findOneAndUpdate: jest.fn(),
 }));
 jest.mock("../models/User", () => ({ findById: jest.fn() }));
 jest.mock("../middleware/auth", () => ({
@@ -76,15 +77,19 @@ describe("job routes", () => {
       createdAt: "2026-08-30T00:00:00.000Z",
     };
     const appliedJob = { _id: "applied", status: "active", createdAt: "2026-08-31T00:00:00.000Z" };
+    const savedAppliedJob = { _id: "saved-applied", status: "active", createdAt: "2026-08-31T00:00:00.000Z" };
     const dismissedJob = { _id: "dismissed", status: "active", createdAt: "2026-08-31T00:00:00.000Z" };
     User.findById.mockReturnValue(leanQuery({
       jobSeekerProfile: { skills: ["React"], jobPreferences: { categories: ["technology"] } },
     }));
-    SavedJob.find.mockReturnValue(leanQuery([{ status: "not_interested", job: dismissedJob }]));
+    SavedJob.find.mockReturnValue(leanQuery([
+      { status: "not_interested", job: dismissedJob },
+      { status: "applied", job: savedAppliedJob },
+    ]));
     Application.find.mockReturnValue(leanQuery([{ job: appliedJob }]));
     Job.find.mockImplementation((filter) => {
       const excludedIds = new Set(filter._id?.$nin?.map(String));
-      return leanQuery([allowedJob, appliedJob, dismissedJob].filter((job) => !excludedIds.has(job._id)));
+      return leanQuery([allowedJob, appliedJob, savedAppliedJob, dismissedJob].filter((job) => !excludedIds.has(job._id)));
     });
 
     const response = await fetch(`${baseUrl}/api/jobs/recommended`);
@@ -124,6 +129,23 @@ describe("job routes", () => {
     await expect(response.json()).resolves.toEqual({
       success: true,
       message: "Job restored to recommendations",
+    });
+  });
+
+  test("treats a duplicate-key dismissal race as an already-hidden job", async () => {
+    Job.findOne.mockResolvedValue({ _id: "507f1f77bcf86cd799439011" });
+    SavedJob.findOneAndUpdate.mockRejectedValue({ code: 11000 });
+    SavedJob.findOne.mockResolvedValue({ status: "not_interested" });
+
+    const response = await fetch(
+      `${baseUrl}/api/jobs/507f1f77bcf86cd799439011/not-interested`,
+      { method: "POST" },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      success: true,
+      message: "Job hidden from recommendations",
     });
   });
 });

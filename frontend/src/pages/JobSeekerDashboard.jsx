@@ -51,6 +51,7 @@ function JobSeekerDashboard() {
   const [dismissedJob, setDismissedJob] = useState(null);
   const [feedError, setFeedError] = useState(null);
   const [isFeedLoading, setIsFeedLoading] = useState(false);
+  const [isFeedbackLoading, setIsFeedbackLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -154,9 +155,11 @@ function JobSeekerDashboard() {
       setRecommendedJobs(jobs);
       setFeedPagination(payload.data.pagination);
       setFeedPage(page);
+      return true;
     } catch (fetchError) {
       console.error("Error fetching recommended jobs:", fetchError);
       setFeedError(fetchError.message || "Unable to load recommendations.");
+      return false;
     } finally {
       setIsFeedLoading(false);
     }
@@ -251,28 +254,16 @@ function JobSeekerDashboard() {
     fetchDashboardData();
   }, [checkProfileCompletion, fetchDashboardData]);
 
-  const updateFeedTotal = (change) => {
-    setFeedPagination((current) => {
-      if (!current) return current;
-
-      const totalJobs = Math.max(0, current.totalJobs + change);
-      return {
-        ...current,
-        totalJobs,
-        totalPages: Math.ceil(totalJobs / 3),
-        hasNext: feedPage * 3 < totalJobs,
-        hasPrev: feedPage > 1,
-      };
-    });
-  };
-
   const dismissRecommendedJob = async (jobId) => {
+    if (isFeedbackLoading) return;
+
     const removed = removeRecommendedJob(recommendedJobs, jobId);
     if (!removed.removedJob) return;
 
     setRecommendedJobs(removed.jobs);
     setDismissedJob(removed);
     setFeedError(null);
+    setIsFeedbackLoading(true);
 
     try {
       const token = sessionStorage.getItem("jobbridge_token");
@@ -290,18 +281,23 @@ function JobSeekerDashboard() {
       if (!response.ok || !payload.success) {
         throw new Error(payload.message || "Unable to hide this job");
       }
-      updateFeedTotal(-1);
+      const reloaded = await fetchRecommendedJobs(feedPage);
+      if (!reloaded) setFeedPagination(null);
     } catch (requestError) {
       setRecommendedJobs((jobs) =>
         restoreRecommendedJob(jobs, removed.removedJob, removed.index),
       );
       setDismissedJob(null);
       setFeedError(requestError.message || "Unable to hide this job.");
+    } finally {
+      setIsFeedbackLoading(false);
     }
   };
 
   const undoDismissal = async () => {
-    if (!dismissedJob?.removedJob) return;
+    if (!dismissedJob?.removedJob || isFeedbackLoading) return;
+
+    setIsFeedbackLoading(true);
 
     try {
       const token = sessionStorage.getItem("jobbridge_token");
@@ -320,17 +316,22 @@ function JobSeekerDashboard() {
         throw new Error(payload.message || "Unable to restore this job");
       }
 
-      setRecommendedJobs((jobs) =>
-        restoreRecommendedJob(
-          jobs,
-          dismissedJob.removedJob,
-          dismissedJob.index,
-        ),
-      );
-      updateFeedTotal(1);
+      const reloaded = await fetchRecommendedJobs(feedPage);
+      if (!reloaded) {
+        setRecommendedJobs((jobs) =>
+          restoreRecommendedJob(
+            jobs,
+            dismissedJob.removedJob,
+            dismissedJob.index,
+          ),
+        );
+        setFeedPagination(null);
+      }
       setDismissedJob(null);
     } catch (requestError) {
       setFeedError(requestError.message || "Unable to restore this job.");
+    } finally {
+      setIsFeedbackLoading(false);
     }
   };
 
@@ -746,7 +747,8 @@ function JobSeekerDashboard() {
                             <button
                               type="button"
                               onClick={() => dismissRecommendedJob(job._id)}
-                              className="btn-secondary text-sm px-4 py-2 whitespace-nowrap"
+                              disabled={isFeedbackLoading}
+                              className="btn-secondary text-sm px-4 py-2 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               Not interested
                             </button>
@@ -789,9 +791,10 @@ function JobSeekerDashboard() {
                       <button
                         type="button"
                         onClick={undoDismissal}
-                        className="font-semibold text-primary-400 underline hover:text-primary-300"
+                        disabled={isFeedbackLoading}
+                        className="font-semibold text-primary-400 underline hover:text-primary-300 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        Undo
+                        {isFeedbackLoading ? "Restoring…" : "Undo"}
                       </button>
                     </div>
                   )}
