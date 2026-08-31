@@ -1,8 +1,14 @@
 const express = require("express");
-const { body, validationResult, query } = require("express-validator");
+const { body, validationResult, param, query } = require("express-validator");
 const Job = require("../models/Job");
 const Application = require("../models/Application");
+const SavedJob = require("../models/SavedJob");
+const User = require("../models/User");
 const { auth, optionalAuth, requireUserType } = require("../middleware/auth");
+const {
+  getJobIds,
+  rankRecommendedJobs,
+} = require("../utils/jobRecommendations");
 
 const router = express.Router();
 
@@ -235,13 +241,32 @@ router.get("/categories", async (req, res) => {
 // @access  Private (Job seekers only)
 router.get(
   "/recommended",
-  [auth, requireUserType("jobseeker")],
+  [
+    auth,
+    requireUserType("jobseeker"),
+    query("page")
+      .optional()
+      .isInt({ min: 1 })
+      .withMessage("Page must be a positive integer"),
+    query("limit")
+      .optional()
+      .isInt({ min: 1, max: 50 })
+      .withMessage("Limit must be between 1 and 50"),
+  ],
   async (req, res) => {
     try {
-      const { limit = 10 } = req.query;
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({
+          success: false,
+          message: "Validation failed",
+          errors: errors.array(),
+        });
+      }
 
-      // Get user's job preferences
-      const user = await require("../models/User").findById(req.user.userId);
+      const page = Number(req.query.page || 1);
+      const limit = Number(req.query.limit || 10);
+      const user = await User.findById(req.user.id).lean();
       if (!user) {
         return res.status(404).json({
           success: false,
@@ -249,55 +274,165 @@ router.get(
         });
       }
 
-      const userCategories =
-        user.jobSeekerProfile?.jobPreferences?.categories || [];
-
-      let jobs = [];
-
-      if (userCategories.length > 0) {
-        // Find jobs matching user's preferred categories
-        jobs = await Job.find({
-          status: "active",
-          category: { $in: userCategories },
-        })
-          .populate(
-            "company",
-            "firstName lastName employerProfile.companyName employerProfile.companySize",
-          )
-          .sort({ createdAt: -1, featured: -1 })
-          .limit(parseInt(limit));
-      }
-
-      // If not enough jobs found or no preferences set, get general active jobs
-      if (jobs.length < limit) {
-        const remainingLimit = limit - jobs.length;
-        const existingJobIds = jobs.map((job) => job._id);
-
-        const additionalJobs = await Job.find({
-          status: "active",
-          _id: { $nin: existingJobIds },
-        })
-          .populate(
-            "company",
-            "firstName lastName employerProfile.companyName employerProfile.companySize",
-          )
-          .sort({ featured: -1, createdAt: -1 })
-          .limit(remainingLimit);
-
-        jobs = [...jobs, ...additionalJobs];
-      }
+      const rankingFields =
+        "skills category jobType workMode experienceLevel createdAt";
+      const [savedRecords, applications] = await Promise.all([
+        SavedJob.find({ user: req.user.id }).populate("job", rankingFields).lean(),
+        Application.find({ applicant: req.user.id })
+          .populate("job", rankingFields)
+          .lean(),
+      ]);
+      const dismissedIds = getJobIds(
+        savedRecords.filter((record) => record.status === "not_interested"),
+      );
+      const appliedIds = getJobIds(applications);
+      const savedIds = getJobIds(
+        savedRecords.filter((record) => record.status === "saved"),
+      );
+      const candidateJobs = await Job.find({
+        status: "active",
+        _id: { $nin: [...dismissedIds, ...appliedIds] },
+      })
+        .populate(
+          "company",
+          "firstName lastName employerProfile.companyName employerProfile.companySize",
+        )
+        .lean();
+      const rankedJobs = rankRecommendedJobs({
+        jobs: candidateJobs,
+        profile: user.jobSeekerProfile,
+        savedJobs: savedRecords.filter((record) => record.status === "saved"),
+        appliedJobs: applications,
+      });
+      const totalJobs = rankedJobs.length;
+      const jobs = rankedJobs
+        .slice((page - 1) * limit, page * limit)
+        .map(({ job, recommendationReason }) => ({
+          ...job,
+          recommendationReason,
+          isSaved: savedIds.has(String(job._id)),
+        }));
 
       res.json({
         success: true,
         data: {
           jobs,
-          recommendationBasis:
-            userCategories.length > 0 ? "preferences" : "general",
-          userPreferences: userCategories,
+          pagination: {
+            currentPage: page,
+            totalPages: Math.ceil(totalJobs / limit),
+            totalJobs,
+            hasNext: page * limit < totalJobs,
+            hasPrev: page > 1,
+          },
         },
       });
     } catch (error) {
       console.error("Get recommended jobs error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Server error",
+        error:
+          process.env.NODE_ENV === "development" ? error.message : undefined,
+      });
+    }
+  },
+);
+
+// @route   POST /api/jobs/:id/not-interested
+// @desc    Hide a job from the current jobseeker's recommendations
+// @access  Private (Job seekers only)
+router.post(
+  "/:id/not-interested",
+  [
+    auth,
+    requireUserType("jobseeker"),
+    param("id").isMongoId().withMessage("Invalid job ID"),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({
+          success: false,
+          message: "Validation failed",
+          errors: errors.array(),
+        });
+      }
+
+      const job = await Job.findOne({ _id: req.params.id, status: "active" });
+      if (!job) {
+        return res.status(404).json({ success: false, message: "Job not found" });
+      }
+
+      const savedRecord = await SavedJob.findOne({
+        user: req.user.id,
+        job: job._id,
+      });
+      if (savedRecord?.status === "saved") {
+        return res.status(409).json({
+          success: false,
+          message: "Saved jobs cannot be dismissed",
+        });
+      }
+
+      if (savedRecord) {
+        savedRecord.status = "not_interested";
+        await savedRecord.save();
+      } else {
+        await SavedJob.create({
+          user: req.user.id,
+          job: job._id,
+          status: "not_interested",
+        });
+      }
+
+      res.json({ success: true, message: "Job hidden from recommendations" });
+    } catch (error) {
+      console.error("Hide recommended job error:", error);
+      res.status(500).json({
+        success: false,
+        message: "Server error",
+        error:
+          process.env.NODE_ENV === "development" ? error.message : undefined,
+      });
+    }
+  },
+);
+
+// @route   DELETE /api/jobs/:id/not-interested
+// @desc    Restore a job to the current jobseeker's recommendations
+// @access  Private (Job seekers only)
+router.delete(
+  "/:id/not-interested",
+  [
+    auth,
+    requireUserType("jobseeker"),
+    param("id").isMongoId().withMessage("Invalid job ID"),
+  ],
+  async (req, res) => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        return res.status(400).json({
+          success: false,
+          message: "Validation failed",
+          errors: errors.array(),
+        });
+      }
+
+      const job = await Job.findOne({ _id: req.params.id, status: "active" });
+      if (!job) {
+        return res.status(404).json({ success: false, message: "Job not found" });
+      }
+
+      await SavedJob.findOneAndDelete({
+        user: req.user.id,
+        job: job._id,
+        status: "not_interested",
+      });
+      res.json({ success: true, message: "Job restored to recommendations" });
+    } catch (error) {
+      console.error("Restore recommended job error:", error);
       res.status(500).json({
         success: false,
         message: "Server error",
