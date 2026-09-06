@@ -2,7 +2,7 @@ const Attachment = require("../models/Attachment");
 const { uploadFile, downloadFile, deleteFile } = require("../utils/gridfs");
 const path = require("path");
 const crypto = require("crypto");
-const NodeClam = require("clamscan");
+const { scanBuffer, validateFileContent, resetScanner } = require("./fileSafety");
 
 // Allowed file types with their MIME types
 const ALLOWED_FILE_TYPES = {
@@ -17,45 +17,6 @@ const ALLOWED_FILE_TYPES = {
 
 // Maximum file size: 10MB in bytes
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10485760 bytes
-
-// ClamAV instance (initialized lazily)
-let clamavInstance = null;
-
-/**
- * Reset ClamAV instance (for testing purposes)
- * @private
- */
-function resetClamAVInstance() {
-  clamavInstance = null;
-}
-
-/**
- * Initialize ClamAV scanner
- * @returns {Promise<Object>} ClamAV scanner instance
- */
-async function initClamAV() {
-  if (clamavInstance) {
-    return clamavInstance;
-  }
-
-  try {
-    const clamav = await new NodeClam().init({
-      clamdscan: {
-        host: process.env.CLAMAV_HOST || "localhost",
-        port: parseInt(process.env.CLAMAV_PORT || "3310", 10),
-        timeout: parseInt(process.env.CLAMAV_TIMEOUT || "60000", 10),
-      },
-      preference: "clamdscan", // Use clamd daemon for better performance
-    });
-
-    clamavInstance = clamav;
-    console.log("ClamAV initialized successfully");
-    return clamavInstance;
-  } catch (error) {
-    console.error("Failed to initialize ClamAV:", error);
-    throw new Error("Malware scanner is unavailable");
-  }
-}
 
 class AttachmentService {
   /**
@@ -169,6 +130,8 @@ class AttachmentService {
         throw new Error(validation.error);
       }
 
+      validateFileContent(file);
+
       // Sanitize filename
       const sanitizedFilename = this.sanitizeFilename(file.originalname);
 
@@ -221,8 +184,6 @@ class AttachmentService {
         };
       }
 
-      // Initialize ClamAV
-      const clamav = await initClamAV();
 
       // Download file from GridFS to a buffer for scanning
       const fileStream = downloadFile(attachment.gridFsFileId);
@@ -238,7 +199,13 @@ class AttachmentService {
       const fileBuffer = Buffer.concat(chunks);
 
       // Scan the buffer
-      const { isInfected, viruses } = await clamav.scanBuffer(fileBuffer);
+      let isInfected = false;
+      let viruses = [];
+      try { await scanBuffer(fileBuffer); }
+      catch (error) {
+        if (error.statusCode !== 422) throw error;
+        isInfected = true;
+      }
 
       if (isInfected) {
         // Mark as infected
@@ -445,7 +412,7 @@ class AttachmentService {
    * @private
    */
   static _resetClamAVInstance() {
-    resetClamAVInstance();
+    resetScanner();
   }
 }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
@@ -20,19 +20,11 @@ function ApplicationReviewPage() {
   const [showUpdateButton, setShowUpdateButton] = useState(false);
   const { toast, showSuccess, showError, hideToast } = useToast();
 
-  useEffect(() => {
-    if (applicationId) {
-      fetchApplication();
-    }
-  }, [applicationId]);
 
-  useEffect(() => {
-    if (application) {
-      setSelectedStatus(application.status);
-    }
-  }, [application]);
 
-  const fetchApplication = async () => {
+
+
+  const fetchApplication = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
@@ -61,7 +53,7 @@ function ApplicationReviewPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [applicationId]);
 
   const handleStatusChange = (newStatus) => {
     setSelectedStatus(newStatus);
@@ -219,7 +211,17 @@ function ApplicationReviewPage() {
     navigate("/");
   };
 
-  if (isLoading) {
+  useEffect(() => {
+    if (applicationId) {
+      fetchApplication();
+    }
+  }, [applicationId, fetchApplication]);
+useEffect(() => {
+    if (application) {
+      setSelectedStatus(application.status);
+    }
+  }, [application]);
+if (isLoading) {
     return (
       <div className="min-h-screen bg-dark-950 text-slate-100">
         <Header user={user} onLogout={handleLogout} />

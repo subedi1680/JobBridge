@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 
@@ -77,28 +77,13 @@ const AdminDashboard = () => {
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
 
-  useEffect(() => {
-    if (user?.userType !== "admin") {
-      navigate("/");
-      showToast("Access denied. Admin privileges required.", "error");
-    }
-  }, [user, navigate]);
 
-  useEffect(() => {
-    fetchStats();
-  }, []);
 
-  useEffect(() => {
-    if (activeTab === "users") {
-      fetchUsers();
-    } else if (activeTab === "jobs") {
-      fetchJobs();
-    } else if (activeTab === "reports") {
-      fetchReports();
-    }
-  }, [activeTab, filters, jobFilters, reportFilters]);
 
-  const fetchStats = async () => {
+
+
+
+  const fetchStats = useCallback(async () => {
     try {
       const response = await apiRequest("/admin/reports/stats");
       if (response.success) {
@@ -110,9 +95,9 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
@@ -133,9 +118,9 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters.isActive, filters.page, filters.search, filters.userType]);
 
-  const fetchJobs = async () => {
+  const fetchJobs = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
@@ -155,9 +140,9 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [jobFilters.page, jobFilters.search, jobFilters.status]);
 
-  const fetchJobDetails = async (jobId) => {
+  const fetchJobDetails = useCallback(async (jobId) => {
     try {
       const response = await apiRequest(`/admin/jobs/${jobId}`);
       if (response.success) {
@@ -168,9 +153,9 @@ const AdminDashboard = () => {
       console.error("Fetch job details error:", error);
       showToast("Failed to fetch job details", "error");
     }
-  };
+  }, []);
 
-  const fetchReports = async () => {
+  const fetchReports = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
@@ -189,9 +174,9 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [reportFilters.page, reportFilters.status]);
 
-  const fetchReportDetails = async (reportId) => {
+  const fetchReportDetails = useCallback(async (reportId) => {
     try {
       const response = await apiRequest(`/admin/reports/${reportId}`);
       if (response.success) {
@@ -202,7 +187,7 @@ const AdminDashboard = () => {
       console.error("Fetch report details error:", error);
       showToast("Failed to fetch report details", "error");
     }
-  };
+  }, []);
 
   const handleReportAction = async (
     reportId,
@@ -269,7 +254,7 @@ const AdminDashboard = () => {
       if (response.success) {
         return true;
       }
-    } catch (error) {
+    } catch {
       setPasswordError("Invalid password");
       return false;
     }
@@ -337,7 +322,25 @@ const AdminDashboard = () => {
     });
   };
 
-  if (loading && !stats) {
+  useEffect(() => {
+    if (user?.userType !== "admin") {
+      navigate("/");
+      showToast("Access denied. Admin privileges required.", "error");
+    }
+  }, [user, navigate]);
+useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+useEffect(() => {
+    if (activeTab === "users") {
+      fetchUsers();
+    } else if (activeTab === "jobs") {
+      fetchJobs();
+    } else if (activeTab === "reports") {
+      fetchReports();
+    }
+  }, [activeTab, fetchJobs, fetchReports, fetchUsers, filters, jobFilters, reportFilters]);
+if (loading && !stats) {
     return (
       <div className="min-h-screen bg-dark-950 flex items-center justify-center">
         <div className="text-center">
@@ -349,13 +352,13 @@ const AdminDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-dark-950 text-slate-100">
+    <div className="dashboard-shell">
       <Header user={user} onLogout={handleLogout} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24">
         <div className="mb-8 animate-fade-in">
           <h1 className="text-3xl lg:text-4xl font-bold text-slate-100 mb-2">
-            Admin <span className="gradient-text">Dashboard</span> 🛡️
+            Administration
           </h1>
           <p className="text-slate-300 text-lg">
             Manage users and view system reports
@@ -671,6 +674,13 @@ const AdminDashboard = () => {
                           {formatDate(user.createdAt)}
                         </td>
                         <td className="px-6 py-4 text-right space-x-2">
+                          {user.userType === 'employer' && <button className="px-3 py-2 rounded-lg border border-dark-600 text-sm" onClick={async () => {
+                            try {
+                              const result = await apiRequest(`/admin/users/${user._id}/verification`, { method: 'PATCH', body: JSON.stringify({ verified: user.employerProfile?.verificationStatus !== 'verified' }) });
+                              showToast(result.message, 'success');
+                              fetchUsers();
+                            } catch { showToast('Could not update verification.', 'error'); }
+                          }}>{user.employerProfile?.verificationStatus === 'verified' ? 'Revoke verification' : 'Mark verified'}</button>}
                           <button
                             onClick={() =>
                               openConfirmModal(

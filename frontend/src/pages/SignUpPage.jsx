@@ -1,7 +1,8 @@
+import { validatePassword } from "../utils/password";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import LegalModal from "../components/LegalModal";
 
 function SignUpPage() {
@@ -29,12 +30,17 @@ function SignUpPage() {
   });
   const [legalModal, setLegalModal] = useState({ isOpen: false, type: null });
 
+  const leaveAuthPage = (path) => {
+    clearError();
+    navigate(path);
+  };
+
   const checkPasswordStrength = (password) => {
-    const hasMinLength = password.length >= 8;
+    const hasMinLength = password.length >= 12;
     const hasUppercase = /[A-Z]/.test(password);
     const hasLowercase = /[a-z]/.test(password);
     const hasNumber = /\d/.test(password);
-    const hasSymbol = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
+    const hasSymbol = /[^\p{L}\p{N}\s]/u.test(password);
 
     const score = [
       hasMinLength,
@@ -96,21 +102,8 @@ function SignUpPage() {
       errors.email = "Please enter a valid email address";
     }
 
-    if (!formData.password) {
-      errors.password = "Password is required";
-    } else {
-      const strength = checkPasswordStrength(formData.password);
-      if (!strength.hasMinLength) {
-        errors.password = "Password must be at least 8 characters";
-      } else if (
-        !strength.hasUppercase ||
-        !strength.hasNumber ||
-        !strength.hasSymbol
-      ) {
-        errors.password =
-          "Password must contain at least one uppercase letter, one number, and one symbol";
-      }
-    }
+    const passwordError = validatePassword(formData.password);
+    if (passwordError) errors.password = passwordError;
 
     if (!formData.confirmPassword) {
       errors.confirmPassword = "Please confirm your password";
@@ -172,7 +165,7 @@ function SignUpPage() {
         {/* Header */}
         <div className="text-center">
           <button
-            onClick={() => navigate("/")}
+            onClick={() => leaveAuthPage("/")}
             className="text-3xl lg:text-4xl font-bold gradient-text mb-4 hover:scale-105 transition-transform duration-300"
           >
             JobBridge
@@ -384,6 +377,7 @@ function SignUpPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-primary-400 transition-colors"
                   disabled={isLoading}
                 >
@@ -615,6 +609,11 @@ function SignUpPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={
+                    showConfirmPassword
+                      ? "Hide confirmed password"
+                      : "Show confirmed password"
+                  }
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-primary-400 transition-colors"
                   disabled={isLoading}
                 >
@@ -747,7 +746,7 @@ function SignUpPage() {
           <p className="text-slate-300 text-lg">
             Already have an account?{" "}
             <button
-              onClick={() => navigate("/login")}
+              onClick={() => leaveAuthPage("/login")}
               className="text-primary-400 hover:text-primary-300 transition-colors font-semibold hover:underline"
               disabled={isLoading}
             >

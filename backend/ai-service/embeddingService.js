@@ -1,5 +1,3 @@
-const { pipeline, cos_sim } = require("@xenova/transformers");
-
 // Singleton pattern for model loading
 let embeddingModel = null;
 
@@ -10,10 +8,10 @@ async function initializeModel() {
   if (!embeddingModel) {
     console.log("Loading embedding model...");
     // Using all-MiniLM-L6-v2 - lightweight and efficient for semantic similarity
-    embeddingModel = await pipeline(
-      "feature-extraction",
-      "Xenova/all-MiniLM-L6-v2",
-    );
+    embeddingModel = import("@huggingface/transformers")
+      .then(({ pipeline }) => pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "q8" }))
+      .catch((error) => { embeddingModel = null; throw error; });
+    await embeddingModel;
     console.log("Embedding model loaded successfully");
   }
   return embeddingModel;

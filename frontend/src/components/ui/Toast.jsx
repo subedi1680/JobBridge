@@ -1,18 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 
 /**
  * Toast Notification Component
- * 
+ *
  * Usage:
  * import Toast from '../components/ui/Toast';
  * import { useToast } from '../hooks/useToast';
- * 
+ *
  * const { toast, showSuccess, showError, hideToast } = useToast();
- * 
+ *
  * // Show notifications
  * showSuccess("Operation completed successfully!");
  * showError("Something went wrong!");
- * 
+ *
  * // In JSX
  * <Toast
  *   message={toast.message}
@@ -36,7 +36,7 @@ function Toast({ message, type = 'success', isVisible, onClose, duration = 3000 
 
   const getToastStyles = () => {
     const baseStyles = "fixed top-4 right-4 z-50 px-6 py-4 rounded-xl shadow-2xl backdrop-blur-xl border flex items-center gap-3 animate-toast-in";
-    
+
     switch (type) {
       case 'success':
         return `${baseStyles} bg-green-500/20 border-green-500/30 text-green-400`;
@@ -87,11 +87,12 @@ function Toast({ message, type = 'success', isVisible, onClose, duration = 3000 
   };
 
   return (
-    <div className={getToastStyles()}>
+    <div role={type === 'error' ? 'alert' : 'status'} className={getToastStyles()}>
       {getIcon()}
       <span className="font-medium">{message}</span>
       <button
         onClick={onClose}
+        aria-label="Dismiss notification"
         className="ml-2 hover:opacity-70 transition-opacity"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

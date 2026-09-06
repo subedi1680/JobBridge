@@ -1,5 +1,7 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { readJobFilters, writeJobFilters } from "../utils/jobFilters";
+import { showToast } from "../utils/toast";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
@@ -15,16 +17,17 @@ function JobListingsPage() {
   const [error, setError] = useState(null);
   const [pagination, setPagination] = useState({});
 
-  const [filters, setFilters] = useState({
-    search: "",
-    location: "",
-    jobType: "",
-    workMode: "",
-    experienceLevel: "",
-    category: "",
-    page: 1,
-    limit: 12,
-  });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = useMemo(() => readJobFilters(searchParams), [searchParams]);
+  const [searchText, setSearchText] = useState(filters.search);
+  const [locationText, setLocationText] = useState(filters.location);
+  const [showFilters, setShowFilters] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    setSearchText(filters.search);
+    setLocationText(filters.location);
+  }, [filters.search, filters.location]);
+  const setFilters = (update) => setSearchParams(writeJobFilters(typeof update === "function" ? update(filters) : update));
 
   // Application modal state
   const [applicationModal, setApplicationModal] = useState({
@@ -59,9 +62,10 @@ function JobListingsPage() {
     { value: "executive", label: "Executive" },
   ];
 
-  const fetchJobs = async () => {
+  const fetchJobs = useCallback(async (signal) => {
     try {
       setLoading(true);
+      setError(null);
       const queryParams = new URLSearchParams();
 
       Object.entries(filters).forEach(([key, value]) => {
@@ -70,23 +74,26 @@ function JobListingsPage() {
 
       const response = await fetch(
         `${import.meta.env.VITE_API_URL}/jobs?${queryParams}`,
+        { signal },
       );
       const data = await response.json();
 
-      if (data.success) {
+      if (signal.aborted) return;
+      if (response.ok && data.success) {
         setJobs(data.data.jobs);
         setPagination(data.data.pagination);
       } else {
-        setError(data.message || "Failed to fetch jobs");
+        setError(data.errors?.[0]?.msg || data.message || "Failed to fetch jobs");
       }
-    } catch (error) {
+    } catch {
+      if (signal.aborted) return;
       setError("Network error. Please try again.");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [filters]);
 
-  const fetchSavedJobs = async () => {
+  const fetchSavedJobs = useCallback(async () => {
     try {
       const token = sessionStorage.getItem("jobbridge_token");
       const response = await fetch(
@@ -108,27 +115,37 @@ function JobListingsPage() {
     } catch (error) {
       console.error("Failed to fetch saved jobs:", error);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchJobs();
+    const controller = new AbortController();
+    fetchJobs(controller.signal);
+    return () => controller.abort();
+  }, [fetchJobs, retry]);
+
+  useEffect(() => {
     if (user?.userType === "jobseeker") {
       fetchSavedJobs();
     }
-  }, [filters]);
+    else setSavedJobs(new Set());
+  }, [fetchSavedJobs, user?.userType]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
-    setFilters((prev) => ({
-      ...prev,
-      [name]: value,
-      page: 1, // Reset to first page when filters change
-    }));
+    setFilters((prev) => {
+      const updated = { ...prev, [name]: value, page: 1 };
+      if (updated.minSalary || updated.maxSalary) {
+        updated.salaryCurrency ||= 'NPR';
+        updated.salaryPeriod ||= 'monthly';
+      }
+      return updated;
+    });
   };
 
   const handleSearch = (e) => {
     e.preventDefault();
-    fetchJobs();
+    setFilters({ ...filters, search: searchText, location: locationText, page: 1 });
+    setRetry((value) => value + 1);
   };
 
   const handlePageChange = (newPage) => {
@@ -145,7 +162,7 @@ function JobListingsPage() {
 
   const handleApplyClick = (job) => {
     if (user?.userType !== "jobseeker") {
-      alert(
+      showToast(
         "Only job seekers can apply for jobs. Please login as a job seeker.",
       );
       return;
@@ -155,12 +172,12 @@ function JobListingsPage() {
 
   const handleApplicationSuccess = () => {
     // Optionally refresh jobs or show success message
-    alert("Application submitted successfully!");
+
   };
 
   const toggleSaveJob = async (jobId) => {
     if (user?.userType !== "jobseeker") {
-      alert("Only job seekers can save jobs. Please login as a job seeker.");
+      showToast("Only job seekers can save jobs. Please login as a job seeker.");
       return;
     }
 
@@ -220,7 +237,7 @@ function JobListingsPage() {
       }
     } catch (error) {
       console.error("Failed to toggle save job:", error);
-      alert("Failed to save/unsave job. Please try again.");
+      showToast("Failed to save/unsave job. Please try again.");
     }
   };
 
@@ -245,27 +262,35 @@ function JobListingsPage() {
             {/* Search Bar */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-5">
-                <label className="block text-sm font-semibold text-slate-300 mb-3">
+                <label
+                  htmlFor="job-search"
+                  className="block text-sm font-semibold text-slate-300 mb-3"
+                >
                   Search Jobs
                 </label>
                 <input
+                  id="job-search"
                   type="text"
                   name="search"
-                  value={filters.search}
-                  onChange={handleFilterChange}
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
                   className="input-field h-12 text-lg"
                   placeholder="Job title, company, or keywords..."
                 />
               </div>
               <div className="lg:col-span-4">
-                <label className="block text-sm font-semibold text-slate-300 mb-3">
+                <label
+                  htmlFor="job-location"
+                  className="block text-sm font-semibold text-slate-300 mb-3"
+                >
                   Location
                 </label>
                 <input
+                  id="job-location"
                   type="text"
                   name="location"
-                  value={filters.location}
-                  onChange={handleFilterChange}
+                  value={locationText}
+                  onChange={(e) => setLocationText(e.target.value)}
                   className="input-field h-12 text-lg"
                   placeholder="City or state"
                 />
@@ -297,12 +322,17 @@ function JobListingsPage() {
             </div>
 
             {/* Filter Options */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <button type="button" className="sm:hidden btn-secondary" aria-expanded={showFilters} aria-controls="secondary-filters" onClick={() => setShowFilters(!showFilters)}>{showFilters ? "Hide filters" : "More filters"}</button>
+            <div id="secondary-filters" className={`${showFilters ? "grid" : "hidden"} sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4`}>
               <div>
-                <label className="block text-sm font-semibold text-slate-300 mb-2">
+                <label
+                  htmlFor="job-type"
+                  className="block text-sm font-semibold text-slate-300 mb-2"
+                >
                   Job Type
                 </label>
                 <select
+                  id="job-type"
                   name="jobType"
                   value={filters.jobType}
                   onChange={handleFilterChange}
@@ -317,10 +347,14 @@ function JobListingsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-300 mb-2">
+                <label
+                  htmlFor="work-mode"
+                  className="block text-sm font-semibold text-slate-300 mb-2"
+                >
                   Work Mode
                 </label>
                 <select
+                  id="work-mode"
                   name="workMode"
                   value={filters.workMode}
                   onChange={handleFilterChange}
@@ -335,10 +369,14 @@ function JobListingsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-300 mb-2">
+                <label
+                  htmlFor="experience-level"
+                  className="block text-sm font-semibold text-slate-300 mb-2"
+                >
                   Experience
                 </label>
                 <select
+                  id="experience-level"
                   name="experienceLevel"
                   value={filters.experienceLevel}
                   onChange={handleFilterChange}
@@ -353,10 +391,14 @@ function JobListingsPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-300 mb-2">
+                <label
+                  htmlFor="job-category"
+                  className="block text-sm font-semibold text-slate-300 mb-2"
+                >
                   Category
                 </label>
                 <select
+                  id="job-category"
                   name="category"
                   value={filters.category}
                   onChange={handleFilterChange}
@@ -369,27 +411,36 @@ function JobListingsPage() {
                   ))}
                 </select>
               </div>
+              {[["minSalary", "Minimum salary"], ["maxSalary", "Maximum salary"]].map(([name, label]) => <label key={name} className="text-sm font-semibold text-slate-300">{label}<input type="number" min="0" name={name} value={filters[name]} onChange={handleFilterChange} className="input-field mt-2" /></label>)}
+              <label className="text-sm font-semibold text-slate-300">Currency<select name="salaryCurrency" value={filters.salaryCurrency} onChange={handleFilterChange} className="input-field mt-2"><option value="">Any currency</option>{["NPR", "USD", "INR", "EUR", "GBP"].map(value => <option key={value}>{value}</option>)}</select></label>
+              <label className="text-sm font-semibold text-slate-300">Pay period<select name="salaryPeriod" value={filters.salaryPeriod} onChange={handleFilterChange} className="input-field mt-2"><option value="">Any period</option>{["hourly", "monthly", "yearly"].map(value => <option key={value}>{value}</option>)}</select></label>
+              <label className="text-sm font-semibold text-slate-300">Date posted<select name="postedWithin" value={filters.postedWithin} onChange={handleFilterChange} className="input-field mt-2"><option value="">Any time</option><option value="1">Past day</option><option value="7">Past week</option><option value="30">Past month</option></select></label>
+              <button type="button" className="btn-secondary" onClick={() => { setSearchText(""); setLocationText(""); setSearchParams({}); }}>Clear filters</button>
             </div>
           </form>
         </div>
 
         {/* Results Header */}
-        {!loading && (
+        {!loading && !error && (
           <div className="flex justify-between items-center mb-6">
-            <p className="text-slate-300">
-              {pagination.totalJobs} jobs found
+            <p role="status" className="text-slate-300">
+              {pagination.totalJobs ?? 0}{" "}
+              {pagination.totalJobs === 1 ? "job" : "jobs"} found
               {filters.search && ` for "${filters.search}"`}
             </p>
-            <div className="flex items-center gap-2 text-sm text-slate-400">
-              Page {pagination.currentPage} of {pagination.totalPages}
-            </div>
+            {pagination.totalPages > 0 && (
+              <div className="flex items-center gap-2 text-sm text-slate-400">
+                Page {pagination.currentPage} of {pagination.totalPages}
+              </div>
+            )}
           </div>
         )}
 
         {/* Error State */}
         {error && (
           <div className="glass-card p-6 rounded-xl border-red-500/50 bg-red-500/10 mb-6">
-            <p className="text-red-300">{error}</p>
+            <p role="alert" className="text-red-300">{error}</p>
+            <button className="btn-secondary mt-3" onClick={() => setRetry(value => value + 1)}>Try again</button>
           </div>
         )}
 
@@ -407,7 +458,7 @@ function JobListingsPage() {
         )}
 
         {/* Job Listings */}
-        {!loading && jobs.length > 0 && (
+        {!loading && !error && jobs.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             {jobs.map((job, index) => (
               <div
@@ -560,7 +611,7 @@ function JobListingsPage() {
         )}
 
         {/* No Results */}
-        {!loading && jobs.length === 0 && !error && (
+        {!loading && !error && jobs.length === 0 && !error && (
           <div className="text-center py-12">
             <svg
               className="w-16 h-16 text-slate-600 mx-auto mb-4"

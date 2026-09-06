@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { jwtOptions, sessionIsValid } = require('../utils/credentials');
 
 const auth = async (req, res, next) => {
   try {
@@ -25,7 +26,7 @@ const auth = async (req, res, next) => {
 
     try {
       // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = jwt.verify(token, process.env.JWT_SECRET, jwtOptions);
 
       // Check if user still exists and is active
       const user = await User.findById(decoded.userId).select("-password");
@@ -44,12 +45,17 @@ const auth = async (req, res, next) => {
         });
       }
 
+      if (!sessionIsValid(decoded, user)) {
+        return res.status(401).json({ success: false, message: 'Session expired. Please sign in again.', code: 'TOKEN_EXPIRED' });
+      }
+
       // Add user info to request
       req.user = {
         id: decoded.userId,
         userId: decoded.userId, // Keep both for compatibility
         userType: user.userType,
         email: user.email,
+        sessionStartedAt: decoded.sessionStartedAt,
       };
 
       next();
@@ -139,18 +145,19 @@ const optionalAuth = async (req, res, next) => {
 
     try {
       // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = jwt.verify(token, process.env.JWT_SECRET, jwtOptions);
 
       // Check if user still exists and is active
       const user = await User.findById(decoded.userId).select("-password");
 
-      if (user && user.isActive) {
+      if (user && user.isActive && sessionIsValid(decoded, user)) {
         // Add user info to request if valid
         req.user = {
           id: decoded.userId,
           userId: decoded.userId, // Keep both for compatibility
           userType: user.userType,
           email: user.email,
+          sessionStartedAt: decoded.sessionStartedAt,
         };
       }
     } catch (jwtError) {

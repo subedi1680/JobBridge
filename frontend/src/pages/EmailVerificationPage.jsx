@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Navigate, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { authAPI } from "../utils/api";
 
 function EmailVerificationPage() {
   const navigate = useNavigate();
@@ -141,6 +142,10 @@ function EmailVerificationPage() {
       setIsLoading(false);
     }
   };
+
+  if (!email) {
+    return <Navigate to="/signup" replace />;
+  }
 
   if (success) {
     return (

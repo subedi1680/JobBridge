@@ -1,32 +1,34 @@
-import { useEffect } from "react";
-import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { lazy, Suspense } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider } from "./contexts/AuthProvider";
+import { useAuth } from "./contexts/AuthContext";
 import ToastContainer from "./components/ToastContainer";
-import HomePage from "./pages/HomePage";
-import LoginPage from "./pages/LoginPage";
-import SignUpPage from "./pages/SignUpPage";
-import EmailVerificationPage from "./pages/EmailVerificationPage";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage";
-import ResetPasswordPage from "./pages/ResetPasswordPage";
-import JobSeekerDashboard from "./pages/JobSeekerDashboard";
-import EmployerDashboard from "./pages/EmployerDashboard";
-import PostJobPage from "./pages/PostJobPage";
-import EditJobPage from "./pages/EditJobPage";
-import JobListingsPage from "./pages/JobListingsPage";
-import MyJobsPage from "./pages/MyJobsPage";
-import MyApplicationsPage from "./pages/MyApplicationsPage";
-import ApplicationsPage from "./pages/ApplicationsPage";
-import SavedJobsPage from "./pages/SavedJobsPage";
-import ProfileSettings from "./pages/ProfileSettings";
-import AccountSettings from "./pages/AccountSettings";
-import ContactPage from "./pages/ContactPage";
-import CandidateProfilePage from "./pages/CandidateProfilePage";
-import CompanyProfilePage from "./pages/CompanyProfilePage";
-import ApplicationReviewPage from "./pages/ApplicationReviewPage";
-import CandidateRankingPage from "./pages/CandidateRankingPage";
-import JobDetailsPage from "./pages/JobDetailsPage";
-import MessageCenterPage from "./pages/MessageCenterPage";
-import AdminDashboard from "./pages/AdminDashboard";
+
+const HomePage = lazy(() => import("./pages/HomePage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const SignUpPage = lazy(() => import("./pages/SignUpPage"));
+const EmailVerificationPage = lazy(() => import("./pages/EmailVerificationPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
+const JobSeekerDashboard = lazy(() => import("./pages/JobSeekerDashboard"));
+const EmployerDashboard = lazy(() => import("./pages/EmployerDashboard"));
+const PostJobPage = lazy(() => import("./pages/PostJobPage"));
+const EditJobPage = lazy(() => import("./pages/EditJobPage"));
+const JobListingsPage = lazy(() => import("./pages/JobListingsPage"));
+const MyJobsPage = lazy(() => import("./pages/MyJobsPage"));
+const MyApplicationsPage = lazy(() => import("./pages/MyApplicationsPage"));
+const ApplicationsPage = lazy(() => import("./pages/ApplicationsPage"));
+const SavedJobsPage = lazy(() => import("./pages/SavedJobsPage"));
+const ProfileSettings = lazy(() => import("./pages/ProfileSettings"));
+const AccountSettings = lazy(() => import("./pages/AccountSettings"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const CandidateProfilePage = lazy(() => import("./pages/CandidateProfilePage"));
+const CompanyProfilePage = lazy(() => import("./pages/CompanyProfilePage"));
+const ApplicationReviewPage = lazy(() => import("./pages/ApplicationReviewPage"));
+const CandidateRankingPage = lazy(() => import("./pages/CandidateRankingPage"));
+const JobDetailsPage = lazy(() => import("./pages/JobDetailsPage"));
+const MessageCenterPage = lazy(() => import("./pages/MessageCenterPage"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 
 // Protected Route Component for Admin
 function AdminRoute({ children }) {
@@ -146,8 +148,7 @@ function GuestRoute({ children }) {
 }
 
 function AppContent() {
-  const { user, isAuthenticated, isLoading } = useAuth();
-  const navigate = useNavigate();
+  const { isLoading } = useAuth();
 
   // Show loading screen while checking authentication
   if (isLoading) {
@@ -162,7 +163,22 @@ function AppContent() {
   }
 
   return (
-    <Routes>
+    <Suspense
+      fallback={
+        <div className="min-h-[100dvh] bg-dark-950 px-4 pt-28">
+          <div className="mx-auto max-w-7xl animate-pulse space-y-6">
+            <div className="h-9 w-56 rounded-lg bg-dark-700/50" />
+            <div className="h-4 w-80 max-w-full rounded bg-dark-700/50" />
+            <div className="grid gap-5 pt-6 md:grid-cols-3">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="h-36 rounded-2xl bg-dark-700/50" />
+              ))}
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <Routes>
       {/* Public Routes */}
       <Route path="/" element={<HomePage />} />
       <Route
@@ -334,14 +350,32 @@ function AppContent() {
 
       {/* Catch all - redirect to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 
 function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <a
+        href="#main-content"
+        onClick={(event) => {
+          const content = document.querySelector('main, h1');
+          if (content) {
+            event.preventDefault();
+            content.setAttribute('tabindex', '-1');
+            content.focus();
+            content.scrollIntoView();
+          }
+        }}
+        className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-lg bg-primary-600 px-4 py-2 font-bold text-white transition-transform focus:translate-y-0"
+      >
+        Skip to content
+      </a>
+      <div id="main-content" tabIndex="-1">
+        <AppContent />
+      </div>
       <ToastContainer />
     </AuthProvider>
   );

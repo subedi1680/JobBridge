@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import { isCompanyProfileComplete } from "../utils/companyProfile";
 import { jobAPI } from "../utils/api";
 import Header from "../components/layout/Header";
@@ -14,7 +14,7 @@ function MyJobsPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [jobs, setJobs] = useState([]);
-  const { toast, showInfo, hideToast } = useToast();
+  const { toast, hideToast } = useToast();
   const [filter, setFilter] = useState("all");
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -23,23 +23,11 @@ function MyJobsPage() {
   });
 
   // Check if company profile is complete
-  useEffect(() => {
-    if (!isCompanyProfileComplete(user)) {
-      showToast(
-        "Please complete your company profile to manage jobs",
-        "warning",
-        5000,
-      );
-      navigate("/employer/dashboard");
-      return;
-    }
-  }, [user, navigate]);
 
-  useEffect(() => {
-    fetchJobs();
-  }, [filter]);
 
-  const fetchJobs = async (page = 1) => {
+
+
+  const fetchJobs = useCallback(async (page = 1) => {
     try {
       setLoading(true);
       const filters = { page, limit: 10 };
@@ -58,7 +46,7 @@ function MyJobsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
 
   const getStatusColor = (status) => {
     const statusMap = {
@@ -123,7 +111,21 @@ function MyJobsPage() {
     }
   };
 
-  return (
+  useEffect(() => {
+    if (!isCompanyProfileComplete(user)) {
+      showToast(
+        "Please complete your company profile to manage jobs",
+        "warning",
+        5000,
+      );
+      navigate("/employer/dashboard");
+      return;
+    }
+  }, [user, navigate]);
+useEffect(() => {
+    fetchJobs();
+  }, [fetchJobs, filter]);
+return (
     <div className="min-h-screen bg-dark-950 text-slate-100">
       <Header user={user} onLogout={handleLogout} />
 

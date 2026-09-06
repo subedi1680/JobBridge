@@ -4,24 +4,15 @@ const { analyzeCV } = require("./skillExtractor");
 /**
  * Calculate skill match percentage
  */
-function calculateSkillMatch(cvSkills, jobSkills) {
-  if (!jobSkills || jobSkills.length === 0) return 0;
-
-  const cvSkillsLower = cvSkills.map((s) => s.toLowerCase());
-  const jobSkillsLower = jobSkills.map((s) => s.toLowerCase());
-
-  let matchCount = 0;
-  jobSkillsLower.forEach((jobSkill) => {
-    if (
-      cvSkillsLower.some(
-        (cvSkill) => cvSkill.includes(jobSkill) || jobSkill.includes(cvSkill),
-      )
-    ) {
-      matchCount++;
-    }
-  });
-
-  return Math.round((matchCount / jobSkillsLower.length) * 100);
+const aliases = { js: "javascript", "node.js": "nodejs", "node js": "nodejs", "react.js": "react", reactjs: "react", "vue.js": "vue", vuejs: "vue", "c sharp": "c#", "csharp": "c#", "postgres": "postgresql", "py": "python" };
+const normalizeSkill = (skill) => {
+  const key = String(skill).trim().toLowerCase().replace(/\s+/g, " ");
+  return aliases[key] || key;
+};
+function calculateSkillMatch(cvSkills = [], jobSkills = []) {
+  const required = [...new Set(jobSkills.map(normalizeSkill).filter(Boolean))];
+  const available = new Set(cvSkills.map(normalizeSkill));
+  return required.length ? Math.round(required.filter((s) => available.has(s)).length / required.length * 100) : 0;
 }
 
 /**
@@ -145,8 +136,7 @@ async function rankCandidate(cvText, cvAnalysis, job) {
       matchedSkills: cvAnalysis.skills.filter((skill) =>
         job.skills?.some(
           (jobSkill) =>
-            skill.toLowerCase().includes(jobSkill.toLowerCase()) ||
-            jobSkill.toLowerCase().includes(skill.toLowerCase()),
+            normalizeSkill(skill) === normalizeSkill(jobSkill),
         ),
       ),
       missingSkills:
@@ -154,8 +144,7 @@ async function rankCandidate(cvText, cvAnalysis, job) {
           (jobSkill) =>
             !cvAnalysis.skills.some(
               (skill) =>
-                skill.toLowerCase().includes(jobSkill.toLowerCase()) ||
-                jobSkill.toLowerCase().includes(skill.toLowerCase()),
+                normalizeSkill(skill) === normalizeSkill(jobSkill),
             ),
         ) || [],
     };

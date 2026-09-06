@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import JobSeekerSetupModal from "../components/JobSeekerSetupModal";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import {
   removeRecommendedJob,
   restoreRecommendedJob,
@@ -60,7 +60,7 @@ function JobSeekerDashboard() {
     const hasBasicInfo = user?.profile?.phone && user?.profile?.location;
     const hasProfessionalInfo = user?.jobSeekerProfile?.headline && user?.jobSeekerProfile?.experienceLevel;
     const hasSkills = user?.jobSeekerProfile?.skills && user?.jobSeekerProfile?.skills.length > 0;
-    const hasJobPreferences = user?.jobSeekerProfile?.jobPreferences?.jobTypes && 
+    const hasJobPreferences = user?.jobSeekerProfile?.jobPreferences?.jobTypes &&
                              user?.jobSeekerProfile?.jobPreferences?.jobTypes.length > 0;
 
     const isProfileComplete = hasBasicInfo && hasProfessionalInfo && hasSkills && hasJobPreferences;
@@ -373,18 +373,19 @@ function JobSeekerDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-dark-950 text-slate-100">
+    <div className="dashboard-shell">
       <Header user={user} onLogout={handleLogout} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24">
         {/* Welcome Header */}
         <div className="mb-8 animate-fade-in">
+          <p className="mb-3 text-sm font-semibold text-primary-400">Your career workspace</p>
           <h1 className="text-3xl lg:text-4xl font-bold text-slate-100 mb-2">
             Welcome back,{" "}
-            <span className="gradient-text">{user?.firstName}</span>! 👋
+            <span>{user?.firstName}</span>
           </h1>
           <p className="text-slate-300 text-lg">
-            Here's what's happening with your job search
+            Here is what needs your attention in your job search.
           </p>
         </div>
 

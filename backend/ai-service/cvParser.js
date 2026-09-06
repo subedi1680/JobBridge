@@ -1,5 +1,6 @@
 const pdf = require("pdf-parse");
 const mammoth = require("mammoth");
+const { validateFileContent, scanBuffer } = require("../services/fileSafety");
 
 /**
  * Extract text from PDF buffer
@@ -31,6 +32,8 @@ async function extractTextFromWord(buffer) {
  * Parse CV based on file type
  */
 async function parseCV(buffer, contentType) {
+  validateFileContent({ buffer, mimetype: contentType });
+  await scanBuffer(buffer);
   let text = "";
 
   if (contentType === "application/pdf") {
@@ -59,7 +62,7 @@ function cleanText(text) {
     .replace(/\r\n/g, "\n") // Normalize line endings
     .replace(/\n{3,}/g, "\n\n") // Remove excessive line breaks
     .replace(/\s{2,}/g, " ") // Remove excessive spaces
-    .replace(/[^\x00-\x7F]/g, "") // Remove non-ASCII characters
+    .normalize('NFC') // Preserve names and skills in non-English resumes.
     .trim();
 }
 

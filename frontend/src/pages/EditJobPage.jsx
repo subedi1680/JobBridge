@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../hooks/useToast";
@@ -74,13 +74,9 @@ function EditJobPage() {
     { value: "draft", label: "Draft", color: "text-slate-400" },
   ];
 
-  useEffect(() => {
-    if (jobId) {
-      fetchJobDetails();
-    }
-  }, [jobId]);
 
-  const fetchJobDetails = async () => {
+
+  const fetchJobDetails = useCallback(async () => {
     setIsLoadingJob(true);
     setError(null);
 
@@ -132,7 +128,7 @@ function EditJobPage() {
     } finally {
       setIsLoadingJob(false);
     }
-  };
+  }, [jobId]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -264,7 +260,12 @@ function EditJobPage() {
     navigate("/");
   };
 
-  if (isLoadingJob) {
+  useEffect(() => {
+    if (jobId) {
+      fetchJobDetails();
+    }
+  }, [fetchJobDetails, jobId]);
+if (isLoadingJob) {
     return (
       <div className="min-h-screen bg-dark-950 text-slate-100">
         <Header user={user} onLogout={handleLogout} />

@@ -4,6 +4,12 @@ const User = require("../models/User");
 const { auth } = require("../middleware/auth");
 const upload = require("../middleware/upload");
 const path = require("path");
+const mongoose = require('mongoose');
+const { verifyUpload } = require('../services/fileSafety');
+const { passwordIsValid, passwordMessage } = require('../utils/credentials');
+const { authThrottle } = require('../middleware/authThrottle');
+const deleteAccount = require('../services/deleteAccount');
+router.param('id', (req, res, next, id) => mongoose.isObjectIdOrHexString(id) ? next() : res.status(400).json({ success: false, message: 'Invalid user ID' }));
 const {
   calculateJobSeekerProfileCompletion,
   calculateEmployerProfileCompletion,
@@ -52,6 +58,7 @@ router.post(
   "/profile-picture",
   auth,
   upload.single("profilePicture"),
+  verifyUpload,
   async (req, res) => {
     try {
       if (!req.file) {
@@ -111,7 +118,7 @@ router.post(
 // @route   PUT /api/users/change-password
 // @desc    Change user password
 // @access  Private
-router.put("/change-password", auth, async (req, res) => {
+router.put("/change-password", auth, authThrottle({ scope: "password-change", limit: 5 }), async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
@@ -123,10 +130,10 @@ router.put("/change-password", auth, async (req, res) => {
       });
     }
 
-    if (newPassword.length < 6) {
+    if (!passwordIsValid(newPassword)) {
       return res.status(400).json({
         success: false,
-        message: "New password must be at least 6 characters long",
+        message: passwordMessage,
       });
     }
 
@@ -201,9 +208,11 @@ router.put("/notification-settings", auth, async (req, res) => {
     }
 
     // Update notification settings
-    Object.keys(req.body).forEach((key) => {
-      user.notificationSettings[key] = req.body[key];
-    });
+    const allowed = ['emailNotifications', 'applicationUpdates', 'jobAlerts', 'marketingEmails'];
+    if (Object.keys(req.body).some((key) => !allowed.includes(key) || typeof req.body[key] !== 'boolean')) {
+      return res.status(400).json({ success: false, message: 'Invalid notification settings' });
+    }
+    Object.assign(user.notificationSettings, req.body);
 
     user.markModified("notificationSettings");
     await user.save();
@@ -238,38 +247,7 @@ router.delete("/account", auth, async (req, res) => {
       });
     }
 
-    // Import models for cascading delete
-    const Job = require("../models/Job");
-    const Application = require("../models/Application");
-
-    // Delete profile picture if exists
-    if (user.profile.avatar) {
-      const imagePath = path.join(__dirname, "..", user.profile.avatar);
-      if (fs.existsSync(imagePath)) {
-        fs.unlinkSync(imagePath);
-      }
-    }
-
-    // If employer, delete all their job postings and related applications
-    if (user.userType === "employer") {
-      // Find all jobs posted by this employer
-      const employerJobs = await Job.find({ company: req.user.id });
-      const jobIds = employerJobs.map((job) => job._id);
-
-      // Delete all applications for these jobs
-      await Application.deleteMany({ job: { $in: jobIds } });
-
-      // Delete all jobs posted by this employer
-      await Job.deleteMany({ company: req.user.id });
-    }
-
-    // If job seeker, delete all their applications
-    if (user.userType === "jobseeker") {
-      await Application.deleteMany({ applicant: req.user.id });
-    }
-
-    // Delete user account
-    await User.findByIdAndDelete(req.user.id);
+    await deleteAccount(user._id);
 
     res.json({
       success: true,
@@ -407,7 +385,7 @@ router.get("/company/:id", auth, async (req, res) => {
 // @route   GET /api/users/:id
 // @desc    Get user profile by ID (for employers to view jobseeker profiles)
 // @access  Private (Employers only)
-router.get("/:id", auth, async (req, res) => {
+router.get("/:id([a-fA-F0-9]{24})", auth, async (req, res) => {
   try {
     // Only allow employers to view other users' profiles
     if (req.user.userType !== "employer") {
@@ -417,6 +395,8 @@ router.get("/:id", auth, async (req, res) => {
       });
     }
 
+    const relatedApplication = await require('../models/Application').exists({ applicant: req.params.id, employer: req.user.id, status: { $ne: 'withdrawn' } });
+    if (!relatedApplication) return res.status(403).json({ success: false, message: 'Candidate profiles are available only for your applications.' });
     const user = await User.findById(req.params.id);
 
     if (!user) {
@@ -437,7 +417,9 @@ router.get("/:id", auth, async (req, res) => {
     res.json({
       success: true,
       data: {
-        user: user.toProfileJSON(),
+        user: { _id: user._id, firstName: user.firstName, lastName: user.lastName,
+          fullName: user.fullName, email: user.email, profile: user.toProfileJSON().profile,
+          jobSeekerProfile: user.jobSeekerProfile, userType: user.userType },
       },
     });
   } catch (error) {

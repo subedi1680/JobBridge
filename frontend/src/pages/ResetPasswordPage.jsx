@@ -1,3 +1,4 @@
+import { validatePassword } from "../utils/password";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Lock, Eye, EyeOff, CheckCircle, AlertCircle } from "lucide-react";
@@ -33,7 +34,7 @@ const ResetPasswordPage = () => {
         const response = await authAPI.verifyResetToken(token);
         if (response.success) {
           setTokenValid(true);
-          setUserEmail(response.data.email);
+          setUserEmail(response.data?.email || 'your account');
         }
       } catch (err) {
         setError(
@@ -54,22 +55,6 @@ const ResetPasswordPage = () => {
       [e.target.name]: e.target.value,
     });
     setError("");
-  };
-
-  const validatePassword = (password) => {
-    if (password.length < 6) {
-      return "Password must be at least 6 characters long";
-    }
-    if (!/(?=.*[a-z])/.test(password)) {
-      return "Password must contain at least one lowercase letter";
-    }
-    if (!/(?=.*[A-Z])/.test(password)) {
-      return "Password must contain at least one uppercase letter";
-    }
-    if (!/(?=.*\d)/.test(password)) {
-      return "Password must contain at least one number";
-    }
-    return null;
   };
 
   const handleSubmit = async (e) => {
@@ -135,7 +120,7 @@ const ResetPasswordPage = () => {
                 <AlertCircle className="w-8 h-8 text-red-500" />
               </div>
 
-              <h2 className="text-2xl font-bold text-white mb-2">
+              <h2 className="text-2xl font-bold text-slate-100 mb-2">
                 Invalid Reset Link
               </h2>
 
@@ -152,7 +137,7 @@ const ResetPasswordPage = () => {
 
               <button
                 onClick={() => navigate("/login")}
-                className="w-full bg-dark-700 hover:bg-dark-600 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200"
+                className="btn-secondary w-full"
               >
                 Back to Login
               </button>
@@ -174,7 +159,7 @@ const ResetPasswordPage = () => {
                 <CheckCircle className="w-8 h-8 text-green-500" />
               </div>
 
-              <h2 className="text-2xl font-bold text-white mb-2">
+              <h2 className="text-2xl font-bold text-slate-100 mb-2">
                 Password Reset Successful!
               </h2>
 
@@ -212,12 +197,12 @@ const ResetPasswordPage = () => {
             <div className="mx-auto w-16 h-16 bg-primary-500/10 rounded-full flex items-center justify-center mb-4">
               <Lock className="w-8 h-8 text-primary-500" />
             </div>
-            <h2 className="text-3xl font-bold text-white mb-2">
+            <h2 className="text-3xl font-bold text-slate-100 mb-2">
               Reset Password
             </h2>
             <p className="text-slate-400">
               Enter your new password for{" "}
-              <span className="text-white font-medium">{userEmail}</span>
+              <span className="text-slate-100 font-medium">{userEmail}</span>
             </p>
           </div>
 
@@ -245,7 +230,7 @@ const ResetPasswordPage = () => {
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 bg-dark-700/50 border border-dark-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all pr-12"
+                  className="input-field pr-12"
                   placeholder="Enter new password"
                   required
                   disabled={isLoading}
@@ -283,7 +268,7 @@ const ResetPasswordPage = () => {
                   name="confirmPassword"
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 bg-dark-700/50 border border-dark-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all pr-12"
+                  className="input-field pr-12"
                   placeholder="Confirm new password"
                   required
                   disabled={isLoading}

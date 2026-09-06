@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
@@ -14,11 +14,7 @@ function CompanyProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (companyId) {
-      fetchCompanyProfile();
-    }
-  }, [companyId]);
+
 
   const handleBackNavigation = () => {
     // Smart back navigation based on referrer or user type
@@ -40,7 +36,27 @@ function CompanyProfilePage() {
     }
   };
 
-  const fetchCompanyProfile = async () => {
+  const recordProfileView = useCallback(async () => {
+    try {
+      const token = sessionStorage.getItem("jobbridge_token");
+      await fetch(`${import.meta.env.VITE_API_URL}/profile-views`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          profileOwnerId: companyId,
+          viewerType: user?.userType || "anonymous",
+          source: "direct_link",
+        }),
+      });
+    } catch (error) {
+      console.error("Error recording profile view:", error);
+    }
+  }, [companyId, user?.userType]);
+
+  const fetchCompanyProfile = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
@@ -70,34 +86,21 @@ function CompanyProfilePage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [companyId, recordProfileView]);
 
-  const recordProfileView = async () => {
-    try {
-      const token = sessionStorage.getItem("jobbridge_token");
-      await fetch(`${import.meta.env.VITE_API_URL}/profile-views`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          profileOwnerId: companyId,
-          viewerType: user?.userType || "anonymous",
-          source: "direct_link",
-        }),
-      });
-    } catch (error) {
-      console.error("Error recording profile view:", error);
-    }
-  };
+
 
   const handleLogout = async () => {
     await logout();
     navigate("/");
   };
 
-  if (isLoading) {
+  useEffect(() => {
+    if (companyId) {
+      fetchCompanyProfile();
+    }
+  }, [companyId, fetchCompanyProfile]);
+if (isLoading) {
     return (
       <div className="min-h-screen bg-dark-950 text-slate-100">
         <Header user={user} onLogout={handleLogout} />
@@ -225,6 +228,9 @@ function CompanyProfilePage() {
                     {company.employerProfile?.companyName ||
                       `${company.firstName} ${company.lastName}`}
                   </h1>
+                  <p className="mb-3 text-sm font-semibold text-slate-400">
+                    {company.employerProfile?.verificationStatus === 'verified' ? 'Employer verified by JobBridge' : 'Employer not yet verified'}
+                  </p>
                   {company.employerProfile?.industry && (
                     <p className="text-xl text-slate-300 mb-3">
                       {company.employerProfile.industry}

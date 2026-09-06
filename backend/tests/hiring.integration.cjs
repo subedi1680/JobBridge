@@ -1,0 +1,114 @@
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const mongoose = require('mongoose');
+process.env.JWT_SECRET = 'synthetic-only-test-secret-at-least-32-characters';
+process.env.MESSAGE_ENCRYPTION_KEY = 'ab'.repeat(32);
+process.env.NODE_ENV = 'test';
+const { test, before: beforeAll, after: afterAll, beforeEach, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const emailService = require('../utils/emailService');
+mock.method(emailService, 'generatePIN', () => '123456');
+mock.method(emailService, 'generateResetToken', () => 'a'.repeat(64));
+for (const name of ['sendVerificationEmail', 'sendPasswordResetEmail', 'sendPasswordResetConfirmation']) mock.method(emailService, name, async () => ({ success: true }));
+const NodeClam = require('clamscan');
+mock.method(NodeClam.prototype, 'init', async () => ({ scanStream: async () => ({ isInfected: false }) }));
+const aiService = require('../ai-service');
+mock.method(aiService, 'processCVForApplication', async () => ({ success: false }));
+mock.method(aiService, 'rankApplicationForJob', async () => ({ success: false }));
+const app = require('../server');
+const User = require('../models/User');
+const Job = require('../models/Job');
+const Application = require('../models/Application');
+const EmailVerification = require('../models/EmailVerification');
+const PasswordReset = require('../models/PasswordReset');
+const AuthThrottle = require('../models/AuthThrottle');
+const { generateToken } = require('../utils/credentials');
+const { initializeGridFS } = require('../utils/gridfs');
+let replica, server, base;
+
+beforeAll(async () => {
+  replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  await mongoose.connect(replica.getUri(), { dbName: 'jobbridge_test_hardening' });
+  initializeGridFS();
+  await Promise.all([User, Job, Application, EmailVerification, PasswordReset, AuthThrottle].map((model) => model.init()));
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+afterAll(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  await mongoose.disconnect();
+  if (replica) await replica.stop();
+});
+beforeEach(async () => { await AuthThrottle.deleteMany({}); });
+async function request(path, body, token, method = 'POST') {
+  const res = await fetch(base + path, { method, headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body: body instanceof FormData ? body : JSON.stringify(body) } : {}) });
+  return { status: res.status, data: await res.json() };
+}
+test('registration hashes pending credentials; login/reset/logout enforce real session revocation', async () => {
+  const email = 'security@example.com';
+  const signup = await request('/auth/signup', { firstName: 'Demo', lastName: 'Candidate', email, password: 'a secure long passphrase', confirmPassword: 'a secure long passphrase', userType: 'jobseeker', agreeToTerms: true });
+  assert.equal(signup.status, 200);
+  const pending = await EmailVerification.collection.findOne({ email });
+  assert.equal(pending.userData.password, undefined);
+  assert.match(pending.userData.passwordHash, /^\$2/);
+  assert.equal(pending.pin, undefined);
+  assert.notEqual(pending.pinHash, '123456');
+  assert.equal((await request('/auth/resend-pin', { email })).status, 429);
+  const verified = await request('/auth/verify-email', { email, pin: '123456' });
+  assert.equal(verified.status, 201);
+  assert.equal(Object.hasOwn(verified.data.data.user, 'password'), false);
+  const login = await request('/auth/login', { email, password: 'a secure long passphrase' });
+  assert.equal(login.status, 200); // Proves verified hash was not double hashed.
+  const token = login.data.data.token;
+  assert.equal((await request('/auth/me', undefined, token, 'GET')).status, 200);
+  await AuthThrottle.deleteMany({});
+  assert.equal((await request('/auth/forgot-password', { email })).status, 200);
+  assert.notEqual((await PasswordReset.findOne({ email })).token, 'a'.repeat(64));
+  assert.equal((await request('/auth/reset-password', { token: 'a'.repeat(64), password: 'another secure passphrase', confirmPassword: 'another secure passphrase' })).status, 200);
+  assert.equal((await request('/auth/me', undefined, token, 'GET')).status, 401);
+  const fresh = await request('/auth/login', { email, password: 'another secure passphrase' });
+  assert.equal(fresh.status, 200);
+  assert.equal((await request('/auth/logout', {}, fresh.data.data.token)).status, 200);
+  assert.equal((await request('/auth/me', undefined, fresh.data.data.token, 'GET')).status, 401);
+});
+test('hiring journey rejects duplicate/expired submissions and unrelated employer access; deletion cleans related records', async () => {
+  const makeUser = (email, userType) => User.create({ firstName: 'Synthetic', lastName: 'Account', email, password: 'synthetic long password', userType });
+  const employer = await makeUser('employer@example.com', 'employer');
+  const stranger = await makeUser('stranger@example.com', 'employer');
+  const candidate = await makeUser('candidate@example.com', 'jobseeker');
+  const administrator = await makeUser('admin@example.com', 'admin');
+  assert.equal((await request(`/admin/users/${employer._id}/verification`, { verified: true }, generateToken(candidate), 'PATCH')).status, 403);
+  assert.equal((await request(`/admin/users/${employer._id}/verification`, { verified: true }, generateToken(administrator), 'PATCH')).status, 200);
+  assert.equal((await User.findById(employer._id)).employerProfile.verificationStatus, 'verified');
+  const job = await Job.create({ title: 'Frontend Developer', description: 'A synthetic role for testing the complete application workflow safely.', company: employer._id, companyName: 'Test Studio', location: 'Remote', jobType: 'full-time', workMode: 'remote', experienceLevel: 'entry', category: 'technology', applicationDeadline: new Date(Date.now() + 86400000) });
+  const apply = () => { const form = new FormData(); form.set('jobId', String(job._id)); form.set('cv', new Blob(['%PDF-1.7\nSynthetic test CV\n%%EOF'], { type: 'application/pdf' }), 'cv.pdf'); return request('/applications', form, generateToken(candidate)); };
+  const attempts = await Promise.all([apply(), apply()]);
+  assert.deepEqual(attempts.map((a) => a.status).sort(), [201, 400]);
+  assert.equal(await Application.countDocuments({ job: job._id, applicant: candidate._id }), 1);
+  const application = await Application.findOne({ job: job._id });
+  assert.equal((await request(`/applications/${application._id}`, undefined, generateToken(stranger), 'GET')).status, 403);
+  assert.equal((await request(`/applications/cv/${application._id}`, undefined, generateToken(stranger), 'GET')).status, 403);
+  assert.equal((await request(`/users/${candidate._id}`, undefined, generateToken(stranger), 'GET')).status, 403);
+  assert.equal((await request(`/users/${candidate._id}`, undefined, generateToken(employer), 'GET')).status, 200);
+  const review = await request(`/applications/${application._id}/status`, { status: 'reviewed' }, generateToken(employer), 'PUT');
+  assert.equal(review.status, 200);
+  const tracked = await request(`/applications/${application._id}`, undefined, generateToken(candidate), 'GET');
+  assert.equal(tracked.data.data.application.status, 'reviewed');
+  assert.equal(Object.hasOwn(tracked.data.data.application.resume, 'data'), false);
+  await Application.updateOne({ _id: application._id }, { status: 'withdrawn' });
+  assert.equal((await apply()).status, 201);
+  await Job.updateOne({ _id: job._id }, { applicationDeadline: new Date(0) });
+  assert.equal((await apply()).status, 400);
+  // Actual stored avatar is an object; deletion must never treat it as a file path.
+  await User.updateOne({ _id: candidate._id }, { 'profile.avatar.data': Buffer.from('synthetic') });
+  const deleted = await request('/users/account', undefined, generateToken(candidate), 'DELETE');
+  assert.equal(deleted.status, 200);
+  assert.equal(await User.exists({ _id: candidate._id }), null);
+  assert.equal(await Application.countDocuments({ applicant: candidate._id }), 0);
+  assert.equal(await mongoose.connection.db.collection('notifications').countDocuments({ $or: [{ recipient: candidate._id }, { sender: candidate._id }] }), 0);
+});
+test('authentication throttles repeated attempts with a shared database counter', async () => {
+  let last;
+  for (let i = 0; i < 16; i++) last = await request('/auth/login', { email: 'missing@example.com', password: 'anything' });
+  assert.equal(last.status, 429);
+});

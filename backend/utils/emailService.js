@@ -9,7 +9,8 @@ const createTransporter = () => {
     return nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: process.env.SMTP_PORT,
-      secure: true,
+      secure: Number(process.env.SMTP_PORT || 587) === 465,
+      requireTLS: Number(process.env.SMTP_PORT || 587) !== 465,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
@@ -29,7 +30,7 @@ const createTransporter = () => {
 
 // Generate random 6-digit PIN
 const generatePIN = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return require('node:crypto').randomInt(100000, 1000000).toString();
 };
 
 // Send verification email
@@ -64,7 +65,7 @@ const sendVerificationEmail = async (email, pin, firstName) => {
             <div class="content">
               <p>Hi ${firstName},</p>
               <p>Thank you for signing up! Please verify your email address to complete your registration.</p>
-              
+
               <div class="pin-box">
                 <p style="margin: 0; font-size: 14px; color: #666;">Your Verification PIN</p>
                 <div class="pin">${pin}</div>
@@ -75,7 +76,7 @@ const sendVerificationEmail = async (email, pin, firstName) => {
               </div>
 
               <p>Enter this PIN on the verification page to activate your account.</p>
-              
+
               <p>Best regards,<br>The JobBridge Team</p>
             </div>
             <div class="footer">
@@ -141,7 +142,7 @@ const sendPasswordResetEmail = async (email, resetToken, firstName) => {
             <div class="content">
               <p>Hi ${firstName},</p>
               <p>We received a request to reset your password for your JobBridge account.</p>
-              
+
               <p style="text-align: center;">
                 <a href="${resetUrl}" class="button">Reset Your Password</a>
               </p>
@@ -209,7 +210,7 @@ const sendPasswordResetConfirmation = async (email, firstName) => {
             </div>
             <div class="content">
               <p>Hi ${firstName},</p>
-              
+
               <div class="success">
                 <strong>Success!</strong> Your password has been changed successfully.
               </div>
@@ -277,7 +278,7 @@ const sendNotificationEmail = async (
             </div>
             <div class="content">
               <p>Hi ${firstName},</p>
-              
+
               <div class="notification-box">
                 <p style="margin: 0; font-size: 16px;">${message}</p>
               </div>
@@ -295,7 +296,7 @@ const sendNotificationEmail = async (
               }
 
               <p>You can manage your notification preferences in your account settings.</p>
-              
+
               <p>Best regards,<br>The JobBridge Team</p>
             </div>
             <div class="footer">

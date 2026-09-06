@@ -1,3 +1,5 @@
+import { validatePassword } from "../utils/password";
+import { showToast } from "../utils/toast";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
@@ -19,7 +21,7 @@ function AccountSettings() {
     newPassword: "",
     confirmPassword: "",
   });
-  const [passwordStrength, setPasswordStrength] = useState(null);
+
 
   // Notification settings state
   const [notifications, setNotifications] = useState({
@@ -71,18 +73,8 @@ function AccountSettings() {
       return;
     }
 
-    if (passwordData.newPassword.length < 6) {
-      setMessage({
-        type: "error",
-        text: "Password must be at least 6 characters",
-      });
-      return;
-    }
-
-    if (passwordStrength && passwordStrength.score < 3) {
-      setMessage({ type: "error", text: "Please choose a stronger password" });
-      return;
-    }
+    const passwordError = validatePassword(passwordData.newPassword);
+    if (passwordError) { setMessage({ type: "error", text: passwordError }); return; }
 
     setIsLoading(true);
     setMessage({ type: "", text: "" });
@@ -107,22 +99,16 @@ function AccountSettings() {
       const data = await response.json();
 
       if (data.success) {
-        setMessage({
-          type: "success",
-          text: "Password changed successfully! A confirmation email has been sent.",
-        });
-        setPasswordData({
-          currentPassword: "",
-          newPassword: "",
-          confirmPassword: "",
-        });
+        await logout();
+        showToast("Password changed. Please sign in again.", "success");
+        navigate("/login", { replace: true });
       } else {
         setMessage({
           type: "error",
           text: data.message || "Failed to change password",
         });
       }
-    } catch (error) {
+    } catch {
       setMessage({
         type: "error",
         text: "An error occurred. Please try again.",
@@ -187,7 +173,7 @@ function AccountSettings() {
           text: data.message || "Failed to delete account",
         });
       }
-    } catch (error) {
+    } catch {
       setMessage({
         type: "error",
         text: "An error occurred. Please try again.",
@@ -314,7 +300,7 @@ function AccountSettings() {
                 />
                 <PasswordStrength
                   password={passwordData.newPassword}
-                  onStrengthChange={setPasswordStrength}
+
                 />
               </div>
               <div>
@@ -588,7 +574,7 @@ function AccountSettings() {
               account and remove all your data.
             </p>
             <p className="text-slate-400 mb-4">
-              Please type <span className="font-bold text-white">DELETE</span>{" "}
+              Please type <span className="font-bold text-slate-100">DELETE</span>{" "}
               to confirm.
             </p>
             <input

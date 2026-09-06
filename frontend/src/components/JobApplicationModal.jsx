@@ -1,6 +1,7 @@
-import { useState } from "react";
+import Dialog from "./Dialog";
+import { useEffect, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "./ToastContainer";
+import { showToast } from "../utils/toast";
 
 function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
   const { user } = useAuth();
@@ -11,6 +12,23 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
       period: "yearly",
     },
   });
+  const draftKey = `jobbridge_draft_${user?._id || user?.id}_${job?._id}`;
+  const [resumes, setResumes] = useState([]);
+  const [resumeApplicationId, setResumeApplicationId] = useState("");
+  useEffect(() => {
+    if (!isOpen) return;
+    setResumeFile(null);
+    setResumeApplicationId("");
+    setErrors({});
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey));
+      setFormData({ coverLetter: typeof draft?.coverLetter === "string" ? draft.coverLetter : "", expectedSalary: { amount: draft?.expectedSalary?.amount || "", period: draft?.expectedSalary?.period || "yearly" } });
+    } catch { setFormData({ coverLetter: "", expectedSalary: { amount: "", period: "yearly" } }); }
+    const controller = new AbortController();
+    fetch(`${import.meta.env.VITE_API_URL}/applications/reusable-cvs`, { signal: controller.signal, headers: { Authorization: `Bearer ${sessionStorage.getItem("jobbridge_token")}` } })
+      .then(response => response.json()).then(data => { if (!controller.signal.aborted) setResumes(data.success ? data.data.resumes : []); }).catch(() => {});
+    return () => controller.abort();
+  }, [isOpen, draftKey]);
   const [resumeFile, setResumeFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -38,7 +56,13 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
     }
   };
 
+  const saveDraft = () => {
+    try { sessionStorage.setItem(draftKey, JSON.stringify(formData)); showToast("Draft saved for this browser session.", "info"); }
+    catch { showToast("Could not save draft in this browser.", "error"); }
+  };
+
   const handleFileChange = (e) => {
+    setResumeFile(null);
     const file = e.target.files[0];
     if (file) {
       // Validate file type
@@ -70,7 +94,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
   const validateForm = () => {
     const newErrors = {};
 
-    if (!resumeFile) {
+    if (!resumeFile && !resumeApplicationId) {
       newErrors.resume = "Resume is required";
     }
 
@@ -101,7 +125,8 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
     try {
       const submitData = new FormData();
       submitData.append("jobId", job._id);
-      submitData.append("cv", resumeFile);
+      if (resumeFile) submitData.append("cv", resumeFile);
+      else submitData.append("resumeApplicationId", resumeApplicationId);
 
       if (formData.coverLetter.trim()) {
         submitData.append("coverLetter", formData.coverLetter.trim());
@@ -133,6 +158,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
 
       if (response.ok && data.success) {
         showToast("Application submitted successfully! 🎉", "success");
+        sessionStorage.removeItem(draftKey);
         onSuccess?.();
         onClose();
         // Reset form
@@ -159,7 +185,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <Dialog onClose={onClose} label="Apply for a job" className="w-full max-w-3xl">
       <div className="glass-card max-w-2xl w-full max-h-[90vh] overflow-y-auto rounded-3xl">
         <div className="p-6 lg:p-8">
           {/* Header */}
@@ -176,6 +202,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
             </div>
             <button
               onClick={onClose}
+              aria-label="Close dialog"
               className="p-2 text-slate-400 hover:text-slate-200 transition-colors"
             >
               <svg
@@ -195,6 +222,8 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            <p className="text-sm text-slate-400">Save your text as a draft for this browser session. Reattach your CV when you return, or choose a previous CV.</p>
+            {resumes.length > 0 && <label className="block text-sm">Use a previous CV<select className="input-field mt-2" value={resumeApplicationId} onChange={event => { setResumeApplicationId(event.target.value); setResumeFile(null); }}><option value="">Upload a new CV</option>{resumes.map(resume => <option key={resume.applicationId} value={resume.applicationId}>{resume.originalName}</option>)}</select></label>}
             {/* Resume Upload */}
             <div>
               <label className="block text-sm font-semibold text-slate-300 mb-3">
@@ -205,7 +234,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
                   type="file"
                   accept=".pdf,.doc,.docx"
                   onChange={handleFileChange}
-                  className="hidden"
+                  className="block w-full text-sm mb-3"
                   id="resume-upload"
                 />
                 <label htmlFor="resume-upload" className="cursor-pointer">
@@ -257,6 +286,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
                 </span>
               </label>
               <textarea
+                aria-label="Cover letter"
                 name="coverLetter"
                 value={formData.coverLetter}
                 onChange={handleInputChange}
@@ -287,6 +317,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
                 <div>
                   <input
                     type="number"
+                    aria-label="Expected salary amount"
                     name="expectedSalary.amount"
                     value={formData.expectedSalary.amount}
                     onChange={handleInputChange}
@@ -297,6 +328,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
                 </div>
                 <div>
                   <select
+                    aria-label="Expected salary period"
                     name="expectedSalary.period"
                     value={formData.expectedSalary.period}
                     onChange={handleInputChange}
@@ -322,11 +354,13 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
               </div>
             )}
 
+            <button type="button" onClick={saveDraft} className="btn-secondary">Save draft</button>
             {/* Action Buttons */}
             <div className="flex gap-4 pt-4">
               <button
                 type="button"
                 onClick={onClose}
+              aria-label="Close dialog"
                 className="flex-1 px-6 py-3 border border-slate-600 text-slate-300 rounded-xl hover:bg-slate-700/50 transition-colors"
                 disabled={loading}
               >
@@ -350,7 +384,7 @@ function JobApplicationModal({ job, isOpen, onClose, onSuccess }) {
           </form>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

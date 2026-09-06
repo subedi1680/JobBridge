@@ -1,24 +1,17 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "./ToastContainer";
+import { showToast } from "../utils/toast";
 
 function NotificationCenter({ isOpen, onClose }) {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [filter, setFilter] = useState("all"); // all, unread, read
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchNotifications();
-      fetchUnreadCount();
-    }
-  }, [isOpen, filter]);
 
-  const fetchNotifications = async () => {
+
+  const fetchNotifications = useCallback(async () => {
     try {
       setLoading(true);
       const token = sessionStorage.getItem("jobbridge_token");
@@ -48,9 +41,9 @@ function NotificationCenter({ isOpen, onClose }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
 
-  const fetchUnreadCount = async () => {
+  const fetchUnreadCount = useCallback(async () => {
     try {
       const token = sessionStorage.getItem("jobbridge_token");
       const response = await fetch(
@@ -69,7 +62,7 @@ function NotificationCenter({ isOpen, onClose }) {
     } catch (error) {
       console.error("Failed to fetch unread count:", error);
     }
-  };
+  }, []);
 
   const markAsRead = async (notificationId) => {
     try {
@@ -208,17 +201,15 @@ function NotificationCenter({ isOpen, onClose }) {
     return icons[type] || "🔔";
   };
 
-  const getPriorityColor = (priority) => {
-    const colors = {
-      low: "text-slate-400",
-      medium: "text-blue-400",
-      high: "text-orange-400",
-      urgent: "text-red-400",
-    };
-    return colors[priority] || "text-slate-400";
-  };
 
-  if (!isOpen) return null;
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchNotifications();
+      fetchUnreadCount();
+    }
+  }, [isOpen, filter, fetchNotifications, fetchUnreadCount]);
+if (!isOpen) return null;
 
   return (
     <div

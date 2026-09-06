@@ -7,14 +7,14 @@ const emailVerificationSchema = new mongoose.Schema({
     lowercase: true,
     trim: true
   },
-  pin: {
+  pinHash: {
     type: String,
     required: true
   },
   userData: {
     firstName: String,
     lastName: String,
-    password: String,
+    passwordHash: String,
     userType: String
   },
   expiresAt: {

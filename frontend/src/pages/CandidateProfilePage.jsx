@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
@@ -12,13 +12,9 @@ function CandidateProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (candidateId) {
-      fetchCandidateProfile();
-    }
-  }, [candidateId]);
 
-  const fetchCandidateProfile = async () => {
+
+  const fetchCandidateProfile = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
@@ -46,14 +42,19 @@ function CandidateProfilePage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [candidateId]);
 
   const handleLogout = async () => {
     await logout();
     navigate("/");
   };
 
-  if (isLoading) {
+  useEffect(() => {
+    if (candidateId) {
+      fetchCandidateProfile();
+    }
+  }, [candidateId, fetchCandidateProfile]);
+if (isLoading) {
     return (
       <div className="min-h-screen bg-dark-950 text-slate-100">
         <Header user={user} onLogout={handleLogout} />

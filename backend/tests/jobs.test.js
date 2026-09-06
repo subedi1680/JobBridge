@@ -32,6 +32,8 @@ const User = require("../models/User");
 function leanQuery(value) {
   return {
     populate: jest.fn().mockReturnThis(),
+    sort: jest.fn().mockReturnThis(),
+    limit: jest.fn().mockReturnThis(),
     lean: jest.fn().mockResolvedValue(value),
   };
 }
@@ -65,6 +67,16 @@ describe("job routes", () => {
     await expect(response.json()).resolves.toMatchObject({
       success: false,
       message: "Validation failed",
+    });
+  });
+
+  test("rejects a malformed job ID before querying MongoDB", async () => {
+    const response = await fetch(`${baseUrl}/api/jobs/not-a-valid-id`);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      success: false,
+      message: "Invalid job ID",
     });
   });
 

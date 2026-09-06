@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import { isCompanyProfileComplete } from "../utils/companyProfile";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
@@ -21,12 +21,9 @@ function EmployerDashboard() {
   const [error, setError] = useState(null);
   const [showCompanySetup, setShowCompanySetup] = useState(false);
 
-  useEffect(() => {
-    checkCompanyProfileCompletion();
-    fetchDashboardData();
-  }, []);
 
-  const checkCompanyProfileCompletion = () => {
+
+  const checkCompanyProfileCompletion = useCallback(() => {
     const isComplete = isCompanyProfileComplete(user);
 
     if (!isComplete) {
@@ -42,7 +39,7 @@ function EmployerDashboard() {
       }
       setShowCompanySetup(true);
     }
-  };
+  }, [user]);
 
   const handleCompanySetupComplete = (companyData) => {
     // Update user context with new company data
@@ -62,7 +59,7 @@ function EmployerDashboard() {
     setShowCompanySetup(false);
   };
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
@@ -158,7 +155,7 @@ function EmployerDashboard() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -228,8 +225,12 @@ function EmployerDashboard() {
     navigate("/");
   };
 
-  return (
-    <div className="min-h-screen bg-dark-950 text-slate-100">
+  useEffect(() => {
+    checkCompanyProfileCompletion();
+    fetchDashboardData();
+  }, [checkCompanyProfileCompletion, fetchDashboardData]);
+return (
+    <div className="dashboard-shell">
       <Header user={user} onLogout={handleLogout} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24">
@@ -239,7 +240,7 @@ function EmployerDashboard() {
             <div>
               <h1 className="text-3xl lg:text-4xl font-bold text-slate-100 mb-2">
                 Welcome back,{" "}
-                <span className="gradient-text">{user?.firstName}</span>! 🏢
+                <span>{user?.firstName}</span>
               </h1>
               <p className="text-slate-300 text-lg">
                 Manage your job postings and track applications

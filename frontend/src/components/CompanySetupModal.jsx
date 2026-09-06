@@ -1,8 +1,9 @@
+import Dialog from "./Dialog";
 import { useState } from "react";
-import { showToast } from "./ToastContainer";
+import { showToast } from "../utils/toast";
 import LocationAutocomplete from "./LocationAutocomplete";
 
-function CompanySetupModal({ isOpen, onClose, onComplete, user }) {
+function CompanySetupModal({ isOpen, onClose, onComplete }) {
   const [isLoading, setIsLoading] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [companyData, setCompanyData] = useState({
@@ -360,7 +361,7 @@ function CompanySetupModal({ isOpen, onClose, onComplete, user }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <Dialog onClose={onClose} label="CompanySetup" className="w-full max-w-3xl">
       <div className="bg-dark-900 border border-dark-700 shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto rounded-2xl">
         {/* Header */}
         <div className="p-6 border-b border-dark-600">
@@ -416,7 +417,7 @@ function CompanySetupModal({ isOpen, onClose, onComplete, user }) {
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

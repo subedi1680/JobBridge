@@ -1,12 +1,11 @@
+import AuthContext from "./AuthContext";
 import {
-  createContext,
-  useContext,
   useReducer,
   useEffect,
   useCallback,
   useRef,
 } from "react";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import { authAPI, authUtils } from "../utils/api";
 
 // Session configuration
@@ -73,7 +72,7 @@ const authReducer = (state, action) => {
         ...state,
         error: null,
       };
-    case AUTH_ACTIONS.UPDATE_USER:
+    case AUTH_ACTIONS.UPDATE_USER: {
       const hasAvatarChanged = action.payload.profile?.avatar !== state.user?.profile?.avatar;
       return {
         ...state,
@@ -90,6 +89,7 @@ const authReducer = (state, action) => {
           ? state.avatarUpdateCounter + 1 
           : state.avatarUpdateCounter,
       };
+    }
     case AUTH_ACTIONS.UPDATE_ACTIVITY:
       return {
         ...state,
@@ -107,7 +107,7 @@ const authReducer = (state, action) => {
 };
 
 // Create context
-const AuthContext = createContext();
+
 
 // Auth provider component
 export const AuthProvider = ({ children }) => {
@@ -412,13 +412,3 @@ export const AuthProvider = ({ children }) => {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-// Custom hook to use auth context
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
-};
-
-export default AuthContext;

@@ -2,7 +2,7 @@ const express = require("express");
 const { body, validationResult } = require("express-validator");
 const ProfileView = require("../models/ProfileView");
 const User = require("../models/User");
-const { auth, requireAnyUserType } = require("../middleware/auth");
+const { auth, optionalAuth, requireAnyUserType } = require("../middleware/auth");
 const NotificationService = require("../services/notificationService");
 
 const router = express.Router();
@@ -13,6 +13,7 @@ const router = express.Router();
 router.post(
   "/",
   [
+    optionalAuth,
     body("profileOwnerId").isMongoId().withMessage("Invalid profile owner ID"),
     body("viewerType")
       .isIn(["jobseeker", "employer", "anonymous"])
@@ -42,7 +43,6 @@ router.post(
 
       const {
         profileOwnerId,
-        viewerType,
         source = "other",
         jobId,
         searchQuery,
@@ -58,18 +58,11 @@ router.post(
         });
       }
 
-      // Get viewer ID from auth if available
-      let viewerId = null;
-      if (req.headers.authorization) {
-        try {
-          const jwt = require("jsonwebtoken");
-          const token = req.headers.authorization.replace("Bearer ", "");
-          const decoded = jwt.verify(token, process.env.JWT_SECRET);
-          viewerId = decoded.userId;
-        } catch (error) {
-          // Invalid token, treat as anonymous
-          viewerId = null;
-        }
+      const viewerId = req.user?.id || null;
+      const viewerType = req.user?.userType || 'anonymous';
+      if (profileOwner.userType === 'jobseeker') {
+        const allowed = req.user?.userType === 'employer' && await require('../models/Application').exists({ applicant: profileOwnerId, employer: viewerId, status: { $ne: 'withdrawn' } });
+        if (!allowed) return res.status(403).json({ success: false, message: 'Profile is private.' });
       }
 
       // Get IP and user agent for anonymous tracking

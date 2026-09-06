@@ -272,7 +272,7 @@ router.patch("/users/:userId/status", async (req, res) => {
   try {
     const { isActive } = req.body;
 
-    if (isActive === undefined) {
+    if (typeof isActive !== "boolean") {
       return res.status(400).json({
         success: false,
         message: "isActive field is required",
@@ -281,7 +281,7 @@ router.patch("/users/:userId/status", async (req, res) => {
 
     const user = await User.findByIdAndUpdate(
       req.params.userId,
-      { isActive },
+      { $set: { isActive }, $inc: { sessionVersion: 1 } },
       { new: true },
     ).select("-password");
 
@@ -306,6 +306,17 @@ router.patch("/users/:userId/status", async (req, res) => {
   }
 });
 
+router.patch('/users/:userId/verification', async (req, res) => {
+  try {
+    if (typeof req.body.verified !== 'boolean') return res.status(400).json({ success: false, message: 'A boolean verified field is required.' });
+    const user = await User.findOneAndUpdate({ _id: req.params.userId, userType: 'employer' }, {
+      $set: { 'employerProfile.verificationStatus': req.body.verified ? 'verified' : 'unverified', 'employerProfile.verifiedAt': req.body.verified ? new Date() : null },
+    }, { new: true, runValidators: true });
+    if (!user) return res.status(404).json({ success: false, message: 'Employer not found.' });
+    return res.json({ success: true, message: 'Employer verification updated.', data: { user } });
+  } catch { return res.status(400).json({ success: false, message: 'Unable to update employer verification.' }); }
+});
+
 // UC9: Manage Users - Delete user
 router.delete("/users/:userId", async (req, res) => {
   try {
@@ -326,14 +337,7 @@ router.delete("/users/:userId", async (req, res) => {
       });
     }
 
-    // Delete related data
-    if (user.userType === "employer") {
-      await Job.deleteMany({ company: user._id });
-    } else if (user.userType === "jobseeker") {
-      await Application.deleteMany({ applicant: user._id });
-    }
-
-    await User.findByIdAndDelete(req.params.userId);
+    await require('../services/deleteAccount')(user._id);
 
     res.json({
       success: true,

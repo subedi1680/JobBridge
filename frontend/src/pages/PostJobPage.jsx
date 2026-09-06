@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import { isCompanyProfileComplete } from "../utils/companyProfile";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";

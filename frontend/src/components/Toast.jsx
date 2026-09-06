@@ -135,12 +135,13 @@ function Toast({ message, type = "success", duration = 4000, onClose }) {
   if (!isVisible) return null;
 
   return (
-    <div className={getToastStyles()}>
+    <div role={type === 'error' ? 'alert' : 'status'} className={getToastStyles()}>
       {getIcon()}
       <div className="flex-1">
         <p className="text-sm font-medium leading-tight">{message}</p>
       </div>
       <button
+        aria-label="Dismiss notification"
         onClick={() => {
           setIsExiting(true);
           setTimeout(() => {

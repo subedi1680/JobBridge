@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 
 function CandidateRankingPage() {
   const { jobId } = useParams();
@@ -19,14 +19,9 @@ function CandidateRankingPage() {
   const [showShortlisted, setShowShortlisted] = useState(true);
   const [selectedCandidates, setSelectedCandidates] = useState(new Set());
 
-  useEffect(() => {
-    if (jobId) {
-      fetchJobDetails();
-      fetchRankings();
-    }
-  }, [jobId]);
 
-  const fetchJobDetails = async () => {
+
+  const fetchJobDetails = useCallback(async () => {
     try {
       const token = sessionStorage.getItem("jobbridge_token");
       const response = await fetch(
@@ -45,9 +40,9 @@ function CandidateRankingPage() {
     } catch (error) {
       console.error("Error fetching job:", error);
     }
-  };
+  }, [jobId]);
 
-  const fetchRankings = async () => {
+  const fetchRankings = useCallback(async () => {
     setLoading(true);
     setRanking(true);
 
@@ -81,7 +76,7 @@ function CandidateRankingPage() {
       setLoading(false);
       setRanking(false);
     }
-  };
+  }, [jobId]);
 
   const handleShortlist = async (applicationId) => {
     try {
@@ -196,7 +191,13 @@ function CandidateRankingPage() {
     navigate("/");
   };
 
-  if (loading) {
+  useEffect(() => {
+    if (jobId) {
+      fetchJobDetails();
+      fetchRankings();
+    }
+  }, [fetchJobDetails, fetchRankings, jobId]);
+if (loading) {
     return (
       <div className="min-h-screen bg-dark-950 text-slate-100">
         <Header user={user} onLogout={handleLogout} />

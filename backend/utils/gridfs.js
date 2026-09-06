@@ -87,17 +87,8 @@ function downloadFile(fileId) {
  * @param {ObjectId} fileId - The GridFS file ID
  * @returns {Promise<void>}
  */
-function deleteFile(fileId) {
-  return new Promise((resolve, reject) => {
-    const bucket = getGridFSBucket();
-    bucket.delete(fileId, (error) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve();
-      }
-    });
-  });
+async function deleteFile(fileId) {
+  await getGridFSBucket().delete(fileId);
 }
 
 /**
@@ -106,19 +97,9 @@ function deleteFile(fileId) {
  * @returns {Promise<Object>} File metadata
  */
 async function getFileMetadata(fileId) {
-  const bucket = getGridFSBucket();
-
-  return new Promise((resolve, reject) => {
-    bucket.find({ _id: fileId }).toArray((error, files) => {
-      if (error) {
-        reject(error);
-      } else if (files.length === 0) {
-        reject(new Error("File not found in GridFS"));
-      } else {
-        resolve(files[0]);
-      }
-    });
-  });
+  const files = await getGridFSBucket().find({ _id: fileId }).limit(1).toArray();
+  if (!files.length) throw new Error("File not found in GridFS");
+  return files[0];
 }
 
 /**

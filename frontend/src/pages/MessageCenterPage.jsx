@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
@@ -18,58 +18,18 @@ function MessageCenterPage() {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [messageInput, setMessageInput] = useState("");
   const [sending, setSending] = useState(false);
-  const { toast, showSuccess, showError, hideToast } = useToast();
+  const { toast, showError, hideToast } = useToast();
   const markedAsReadRef = useRef(new Set()); // Track which conversations have been marked as read
   const textareaRef = useRef(null); // Reference to textarea for height reset
   const messagesContainerRef = useRef(null); // Reference to messages container for scrolling
 
   // Fetch conversations on mount
-  useEffect(() => {
-    fetchConversations();
-  }, []);
 
-  // If conversationId is provided, fetch and select that conversation
-  useEffect(() => {
-    if (!conversationId) return;
+  // If conversationId[fetchConversations]s provided, fetch and select that conversation
 
-    if (conversations.length > 0) {
-      const conversation = conversations.find((c) => c._id === conversationId);
-      if (
-        conversation &&
-        (!selectedConversation || selectedConversation._id !== conversationId)
-      ) {
-        setSelectedConversation(conversation);
-      } else if (!conversation) {
-        // Conversation not in list, fetch it directly
-        fetchSingleConversation(conversationId);
-      }
-    }
-  }, [conversationId, conversations.length]);
+  //[conversationId, conversations, conversations.length, fetchSingleConversation, selectedConversation]elected
 
-  // Fetch messages when conversation is selected
-  useEffect(() => {
-    if (selectedConversation) {
-      fetchMessages(selectedConversation._id);
-
-      // Only mark as read if we haven't already done so for this conversation
-      if (!markedAsReadRef.current.has(selectedConversation._id)) {
-        markConversationAsRead(selectedConversation._id);
-        markedAsReadRef.current.add(selectedConversation._id);
-      }
-    } else {
-      setMessages([]);
-    }
-  }, [selectedConversation?._id]); // Only depend on the ID, not the whole object
-
-  // Auto-scroll to latest message
-  useEffect(() => {
-    if (messagesContainerRef.current) {
-      messagesContainerRef.current.scrollTop =
-        messagesContainerRef.current.scrollHeight;
-    }
-  }, [messages]);
-
-  const fetchConversations = async () => {
+  const fetchConversations = useCallback(async () => {
     try {
       setLoading(true);
       const token = sessionStorage.getItem("jobbridge_token");
@@ -92,9 +52,9 @@ function MessageCenterPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showError]);
 
-  const fetchSingleConversation = async (id) => {
+  const fetchSingleConversation = useCallback(async (id) => {
     try {
       setLoadingConversation(true);
       const token = sessionStorage.getItem("jobbridge_token");
@@ -124,9 +84,9 @@ function MessageCenterPage() {
     } finally {
       setLoadingConversation(false);
     }
-  };
+  }, [conversations, showError]);
 
-  const fetchMessages = async (convId) => {
+  const fetchMessages = useCallback(async (convId) => {
     try {
       setLoadingMessages(true);
       const token = sessionStorage.getItem("jobbridge_token");
@@ -149,7 +109,7 @@ function MessageCenterPage() {
     } finally {
       setLoadingMessages(false);
     }
-  };
+  }, [showError]);
 
   const markConversationAsRead = async (convId) => {
     try {
@@ -256,6 +216,45 @@ function MessageCenterPage() {
     navigate("/");
   };
 
+  useEffect(() => {
+    fetchConversations();
+  }, [fetchConversations]);
+  useEffect(() => {
+    if (!conversationId) return;
+
+    if (conversations.length > 0) {
+      const conversation = conversations.find((c) => c._id === conversationId);
+      if (
+        conversation &&
+        (!selectedConversation || selectedConversation._id !== conversationId)
+      ) {
+        setSelectedConversation(conversation);
+      } else if (!conversation) {
+        // Conversation not in list, fetch it directly
+        fetchSingleConversation(conversationId);
+      }
+    }
+  }, [conversationId, conversations, conversations.length, fetchSingleConversation, selectedConversation]);
+  useEffect(() => {
+    if (selectedConversation) {
+      fetchMessages(selectedConversation._id);
+
+      // Only mark as read if we haven't already done so for this conversation
+      if (!markedAsReadRef.current.has(selectedConversation._id)) {
+        markConversationAsRead(selectedConversation._id);
+        markedAsReadRef.current.add(selectedConversation._id);
+      }
+    } else {
+      setMessages([]);
+    }
+  }, [fetchMessages, selectedConversation, selectedConversation._id]); // Only depend on the ID, not t[fetchMessages, selectedConversation, selectedConversation._id]scroll to latest message
+  useEffect(() => {
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop =
+        messagesContainerRef.current.scrollHeight;
+    }
+  }, [messages]);
+
   return (
     <div className="min-h-screen bg-dark-950 flex flex-col">
       <Header
@@ -268,7 +267,7 @@ function MessageCenterPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Page Header */}
           <div className="mb-8">
-            <h1 className="text-3xl font-bold text-white mb-2">Messages</h1>
+            <h1 className="text-3xl font-bold text-slate-100 mb-2">Messages</h1>
             <p className="text-slate-400">
               Communicate with employers about your applications
             </p>
@@ -280,7 +279,7 @@ function MessageCenterPage() {
               {/* Conversation List */}
               <div className="w-1/3 border-r border-slate-800 overflow-y-auto">
                 <div className="p-4">
-                  <h2 className="text-lg font-semibold text-white mb-4">
+                  <h2 className="text-lg font-semibold text-slate-100 mb-4">
                     Conversations
                   </h2>
 
@@ -327,7 +326,7 @@ function MessageCenterPage() {
                         >
                           <div className="flex items-start justify-between">
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-white truncate">
+                              <p className="text-sm font-medium text-slate-100 truncate">
                                 {conversation.otherParticipant?.name}
                               </p>
                               <p className="text-xs text-slate-400 truncate">
@@ -365,7 +364,7 @@ function MessageCenterPage() {
                   <>
                     {/* Conversation Header */}
                     <div className="p-4 border-b border-slate-800">
-                      <h3 className="text-lg font-semibold text-white">
+                      <h3 className="text-lg font-semibold text-slate-100">
                         {selectedConversation.otherParticipant?.name}
                       </h3>
                       <p className="text-sm text-slate-400">
@@ -496,7 +495,7 @@ function MessageCenterPage() {
                             onKeyPress={handleKeyPress}
                             disabled={sending}
                             rows={1}
-                            className="w-full px-4 py-3 bg-dark-800 border border-slate-700 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent disabled:opacity-50 resize-none max-h-[120px] overflow-y-auto"
+                            className="input-field max-h-[120px] resize-none overflow-y-auto rounded-xl"
                             style={{ minHeight: "44px" }}
                           />
                         </div>

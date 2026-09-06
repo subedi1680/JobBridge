@@ -1,99 +1,138 @@
 import { useState } from "react";
+import { ArrowLeft, Eye, EyeOff, Moon, ShieldCheck, Sun } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
+import { nextTheme } from "../utils/theme";
 
 function LoginPage() {
   const { login, isLoading, error, clearError } = useAuth();
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-
+  const [formData, setFormData] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
+  const [theme, setTheme] = useState(() =>
+    document.documentElement.classList.contains("dark") ? "dark" : "light",
+  );
 
-  const handleChange = (e) => {
-    if (error) clearError();
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  const leaveAuthPage = (path) => {
+    clearError();
+    navigate(path);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleChange = (event) => {
+    if (error) clearError();
+    setFormData((current) => ({
+      ...current,
+      [event.target.name]: event.target.value,
+    }));
+  };
 
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     const result = await login(formData);
 
     if (result.success) {
-      showToast("Welcome back! Login successful", "success");
-      // Redirect based on user type
+      showToast("Signed in successfully.", "success");
       const userType = result.data.user.userType;
-      if (userType === "employer") {
-        navigate("/employer/dashboard");
-      } else if (userType === "jobseeker") {
-        navigate("/jobseeker/dashboard");
-      } else {
-        navigate("/");
-      }
+      navigate(
+        userType === "employer"
+          ? "/employer/dashboard"
+          : userType === "jobseeker"
+            ? "/jobseeker/dashboard"
+            : userType === "admin"
+              ? "/admin/dashboard"
+              : "/",
+      );
     }
-    // Error handling is managed by the AuthContext
+  };
+
+  const toggleTheme = () => {
+    const updatedTheme = nextTheme(theme);
+    document.documentElement.classList.toggle(
+      "dark",
+      updatedTheme === "dark",
+    );
+    document.documentElement.style.colorScheme = updatedTheme;
+    localStorage.setItem("jobbridge_theme", updatedTheme);
+    setTheme(updatedTheme);
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Background Effects */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary-900/20 via-transparent to-transparent"></div>
-      <div className="absolute top-1/4 right-1/4 w-72 h-72 bg-primary-500/10 rounded-full blur-3xl animate-pulse"></div>
-      <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-primary-400/5 rounded-full blur-3xl animate-pulse delay-1000"></div>
-
-      <div className="max-w-md w-full space-y-8 relative animate-fade-in">
-        {/* Header */}
-        <div className="text-center">
+    <main className="grid min-h-[100dvh] bg-dark-950 lg:grid-cols-[0.9fr_1.1fr]">
+      <aside className="relative hidden overflow-hidden bg-primary-900 lg:block">
+        <img
+          src="/jobbridge-career-conversation-960.webp"
+          alt="Professionals reviewing a resume in a Kathmandu workspace"
+          className="absolute inset-0 h-full w-full object-cover opacity-55 mix-blend-luminosity"
+        />
+        <div className="absolute inset-0 bg-primary-900/55" />
+        <div className="relative flex h-full flex-col justify-between p-12 text-white xl:p-16">
           <button
-            onClick={() => navigate("/")}
-            className="text-3xl lg:text-4xl font-bold gradient-text mb-4 hover:scale-105 transition-transform duration-300"
+            onClick={() => leaveAuthPage("/")}
+            className="w-fit text-2xl font-extrabold tracking-[-0.03em] text-white"
           >
             JobBridge
           </button>
-          <h2 className="text-2xl lg:text-3xl font-bold text-slate-100 mb-2">
-            Welcome back
-          </h2>
-          <p className="text-slate-300 text-lg">
-            Sign in to your account to continue
+          <div className="max-w-lg">
+            <ShieldCheck size={30} aria-hidden="true" />
+            <h1 className="mt-6 text-4xl font-extrabold leading-tight tracking-[-0.04em] text-white xl:text-5xl">
+              Your hiring work, in one clear place.
+            </h1>
+            <p className="mt-5 text-lg leading-8 text-primary-100">
+              Continue your job search, review candidates, and manage the next
+              decision without losing context.
+            </p>
+          </div>
+          <p className="text-sm font-semibold text-primary-100">
+            Secure access to your JobBridge workspace
           </p>
         </div>
+      </aside>
 
-        {/* Error Message */}
-        {error && (
-          <div className="glass-card p-4 rounded-xl border-red-500/50 bg-red-500/10 animate-scale-in">
-            <div className="flex items-center gap-3">
-              <svg
-                className="w-5 h-5 text-red-400 flex-shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <p className="text-red-300 text-sm font-medium">{error}</p>
-            </div>
+      <section className="relative flex items-center justify-center px-4 py-16 sm:px-8">
+        <div className="absolute right-4 top-4 flex items-center gap-2 sm:right-8 sm:top-6">
+          <button
+            onClick={toggleTheme}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-dark-700/50 bg-dark-900 text-slate-400 transition-colors hover:text-slate-100"
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          >
+            {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+          </button>
+        </div>
+
+        <div className="w-full max-w-md animate-fade-in">
+          <button
+            onClick={() => leaveAuthPage("/")}
+            className="mb-10 inline-flex items-center gap-2 text-sm font-bold text-slate-400 hover:text-primary-600 lg:hidden"
+          >
+            <ArrowLeft size={17} aria-hidden="true" />
+            Back to JobBridge
+          </button>
+
+          <div>
+            <p className="text-sm font-bold text-primary-600">Welcome back</p>
+            <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.03em] text-slate-100 sm:text-4xl">
+              Sign in to continue
+            </h2>
+            <p className="mt-3 leading-7 text-slate-400">
+              Access your applications, jobs, messages, and account settings.
+            </p>
           </div>
-        )}
 
-        {/* Login Form */}
-        <div className="glass-card p-8 lg:p-10 rounded-3xl shadow-glow-lg animate-scale-in">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          {error && (
+            <div
+              className="mt-7 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm font-semibold text-red-600"
+              role="alert"
+            >
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             <div>
               <label
                 htmlFor="email"
-                className="block text-sm font-semibold text-slate-300 mb-3"
+                className="mb-2 block text-sm font-bold text-slate-300"
               >
                 Email address
               </label>
@@ -101,88 +140,51 @@ function LoginPage() {
                 id="email"
                 name="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={formData.email}
                 onChange={handleChange}
-                className="input-field h-12 text-lg"
-                placeholder="Enter your email"
+                className="input-field"
+                placeholder="name@example.com"
                 disabled={isLoading}
               />
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="block text-sm font-semibold text-slate-300 mb-3"
-              >
-                Password
-              </label>
+              <div className="mb-2 flex items-center justify-between gap-4">
+                <label htmlFor="password" className="text-sm font-bold text-slate-300">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => leaveAuthPage("/forgot-password")}
+                  className="text-sm font-bold text-primary-600 hover:text-primary-700"
+                  disabled={isLoading}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
                 <input
                   id="password"
                   name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   required
                   value={formData.password}
                   onChange={handleChange}
-                  className="input-field h-12 text-lg pr-12"
+                  className="input-field pr-12"
                   placeholder="Enter your password"
                   disabled={isLoading}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-primary-400 transition-colors"
+                  onClick={() => setShowPassword((current) => !current)}
+                  className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:text-primary-600"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   disabled={isLoading}
                 >
-                  {showPassword ? (
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"
-                      />
-                    </svg>
-                  ) : (
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <div className="text-sm">
-                <button
-                  type="button"
-                  onClick={() => navigate("/forgot-password")}
-                  className="text-primary-400 hover:text-primary-300 transition-colors font-semibold"
-                  disabled={isLoading}
-                >
-                  Forgot password?
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                 </button>
               </div>
             </div>
@@ -190,53 +192,25 @@ function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full btn-primary h-12 text-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isLoading ? (
-                <div className="flex items-center justify-center gap-3">
-                  <svg
-                    className="animate-spin h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    ></circle>
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    ></path>
-                  </svg>
-                  Signing in...
-                </div>
-              ) : (
-                "Sign in"
-              )}
+              {isLoading ? "Signing in..." : "Sign in"}
             </button>
           </form>
-        </div>
 
-        {/* Sign up link */}
-        <div className="text-center animate-fade-in">
-          <p className="text-slate-300 text-lg">
-            Don't have an account?{" "}
+          <p className="mt-8 text-center text-sm text-slate-400">
+            New to JobBridge?{" "}
             <button
-              onClick={() => navigate("/signup")}
-              className="text-primary-400 hover:text-primary-300 transition-colors font-semibold hover:underline"
+              onClick={() => leaveAuthPage("/signup")}
+              className="font-bold text-primary-600 hover:text-primary-700"
               disabled={isLoading}
             >
-              Sign up here
+              Create an account
             </button>
           </p>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

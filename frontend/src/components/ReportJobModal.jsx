@@ -1,5 +1,6 @@
+import Dialog from "./Dialog";
 import { useState } from "react";
-import { showToast } from "./ToastContainer";
+import { showToast } from "../utils/toast";
 
 const ReportJobModal = ({ isOpen, onClose, jobId, jobTitle }) => {
   const [reason, setReason] = useState("");
@@ -65,7 +66,7 @@ const ReportJobModal = ({ isOpen, onClose, jobId, jobTitle }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <Dialog onClose={onClose} label="ReportJob" className="w-full max-w-3xl">
       <div className="bg-dark-800 border border-dark-700 rounded-lg max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl">
         <div className="sticky top-0 bg-dark-800 border-b border-dark-700 px-4 py-3 flex items-center justify-between">
           <div className="flex-1 min-w-0 mr-3">
@@ -74,6 +75,7 @@ const ReportJobModal = ({ isOpen, onClose, jobId, jobTitle }) => {
           </div>
           <button
             onClick={onClose}
+              aria-label="Close dialog"
             className="text-slate-400 hover:text-slate-200 transition-colors flex-shrink-0"
           >
             <svg
@@ -140,6 +142,7 @@ const ReportJobModal = ({ isOpen, onClose, jobId, jobTitle }) => {
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close dialog"
               className="px-3 py-1.5 text-sm bg-dark-700/50 text-slate-300 rounded hover:bg-dark-700 transition-all"
               disabled={isSubmitting}
             >
@@ -155,7 +158,7 @@ const ReportJobModal = ({ isOpen, onClose, jobId, jobTitle }) => {
           </div>
         </form>
       </div>
-    </div>
+    </Dialog>
   );
 };
 

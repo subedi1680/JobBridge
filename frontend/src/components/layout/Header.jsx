@@ -1,15 +1,21 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Moon, Sun } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import { nextTheme } from "../../utils/theme";
 import NotificationCenter from "../NotificationCenter";
 
 function Header({ onLogout }) {
   const { user, avatarUpdateCounter, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [theme, setTheme] = useState(() =>
+    document.documentElement.classList.contains("dark") ? "dark" : "light",
+  );
 
   // Fetch unread notification count
   useEffect(() => {
@@ -45,35 +51,24 @@ function Header({ onLogout }) {
   // Get navigation items based on user type
   const getNavigationItems = () => {
     if (!user) {
-      return [];
-    } else if (user.userType === "admin") {
       return [
-        {
-          label: "Dashboard",
-          onClick: () => navigate("/admin/dashboard"),
-        },
+        { label: "Browse jobs", path: "/job-listings" },
+        { label: "Contact", path: "/contact" },
       ];
+    } else if (user.userType === "admin") {
+      return [{ label: "Dashboard", path: "/admin/dashboard" }];
     } else if (user.userType === "jobseeker") {
       return [
-        {
-          label: "My Applications",
-          onClick: () => handleNavigation("my-applications"),
-        },
-        {
-          label: "Saved Jobs",
-          onClick: () => handleNavigation("saved-jobs"),
-        },
-        {
-          label: "Messages",
-          onClick: () => handleNavigation("messages"),
-        },
+        { label: "Browse jobs", path: "/job-listings" },
+        { label: "Applications", path: "/jobseeker/my-applications" },
+        { label: "Saved", path: "/jobseeker/saved-jobs" },
+        { label: "Messages", path: "/messages" },
       ];
     } else if (user.userType === "employer") {
       return [
-        {
-          label: "Messages",
-          onClick: () => handleNavigation("messages"),
-        },
+        { label: "My jobs", path: "/employer/my-jobs" },
+        { label: "Applications", path: "/employer/applications" },
+        { label: "Messages", path: "/messages" },
       ];
     }
     return [];
@@ -81,39 +76,11 @@ function Header({ onLogout }) {
 
   const navigationItems = getNavigationItems();
 
-  const handleNavigation = (path) => {
-    setIsMenuOpen(false);
-    setIsUserMenuOpen(false);
-
-    // If clicking home and user is logged in, go to their dashboard
-    if (path === "home" && user) {
-      if (user.userType === "admin") {
-        navigate("/admin/dashboard");
-        return;
-      } else if (user.userType === "employer") {
-        navigate("/employer/dashboard");
-        return;
-      } else if (user.userType === "jobseeker") {
-        navigate("/jobseeker/dashboard");
-        return;
-      }
-    }
-
-    // Map old paths to new routes
-    const routeMap = {
-      home: "/",
-      login: "/login",
-      signup: "/signup",
-      messages: "/messages",
-      "my-applications": "/jobseeker/my-applications",
-      "saved-jobs": "/jobseeker/saved-jobs",
-      "post-job": "/employer/post-job",
-      "profile-settings": "/profile-settings",
-      "account-settings": "/account-settings",
-    };
-
-    navigate(routeMap[path] || path);
+  const routeFor = (path) => {
+    if (path === "home") return user ? `/${user.userType}/dashboard` : "/";
+    return { login: "/login", signup: "/signup", "profile-settings": "/profile-settings", "account-settings": "/account-settings" }[path] || path;
   };
+  const closeMenus = () => { setIsMenuOpen(false); setIsUserMenuOpen(false); };
 
   const handleLogout = async () => {
     setIsMenuOpen(false);
@@ -126,41 +93,66 @@ function Header({ onLogout }) {
     }
   };
 
+  const toggleTheme = () => {
+    const updatedTheme = nextTheme(theme);
+    document.documentElement.classList.toggle(
+      "dark",
+      updatedTheme === "dark",
+    );
+    document.documentElement.style.colorScheme = updatedTheme;
+    localStorage.setItem("jobbridge_theme", updatedTheme);
+    setTheme(updatedTheme);
+  };
+
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-dark-800/95 backdrop-blur-xl border-b border-dark-700/50">
+    <header className="fixed top-0 left-0 right-0 z-50 bg-dark-800/95 backdrop-blur-xl border-b border-dark-700/50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo & Navigation */}
           <div className="flex items-center gap-8">
-            <button
-              onClick={() => handleNavigation("home")}
+            <Link
+              to={routeFor("home")} onClick={closeMenus}
               className="text-2xl font-bold gradient-text hover:opacity-80 transition-opacity"
             >
               JobBridge
-            </button>
+            </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center space-x-1">
-              {navigationItems.map((item, index) => (
-                <button
-                  key={index}
-                  onClick={item.onClick}
-                  className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-dark-700/50 rounded-lg transition-all"
+            <nav className="hidden md:flex items-center space-x-1" aria-label="Primary navigation">
+              {navigationItems.map((item) => (
+                <Link
+                  key={item.path}
+                  to={routeFor(item.path)} onClick={closeMenus}
+                  aria-current={location.pathname === item.path ? "page" : undefined}
+                  className={`px-3 py-2 text-sm font-semibold rounded-lg transition-colors ${
+                    location.pathname === item.path
+                      ? "bg-primary-500/10 text-primary-600"
+                      : "text-slate-400 hover:text-slate-100 hover:bg-dark-700/50"
+                  }`}
                 >
                   {item.label}
-                </button>
+                </Link>
               ))}
             </nav>
           </div>
 
           {/* Desktop Auth Section */}
           <div className="hidden md:flex items-center gap-3">
+            <button
+              onClick={toggleTheme}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-dark-700/50 hover:text-slate-100 transition-colors"
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
+              {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+            </button>
             {user ? (
               <>
                 {/* Notification Bell */}
                 <div className="relative">
                   <button
                     onClick={() => setIsNotificationOpen(true)}
+                    aria-label="Notifications"
                     className={`relative p-2 rounded-lg transition-all ${
                       unreadCount > 0
                         ? "text-primary-400 bg-primary-500/10 hover:bg-primary-500/20"
@@ -193,8 +185,8 @@ function Header({ onLogout }) {
 
                 {/* Quick Action Button - Post Job for Employers */}
                 {user.userType === "employer" && (
-                  <button
-                    onClick={() => handleNavigation("post-job")}
+                  <Link
+                    to={routeFor("post-job")} onClick={closeMenus}
                     className="btn-primary px-4 py-2 text-sm flex items-center gap-2"
                   >
                     <svg
@@ -211,7 +203,7 @@ function Header({ onLogout }) {
                       />
                     </svg>
                     Post Job
-                  </button>
+                  </Link>
                 )}
 
                 {/* Admin Badge */}
@@ -270,8 +262,8 @@ function Header({ onLogout }) {
                   {/* User Dropdown Menu */}
                   {isUserMenuOpen && (
                     <div className="absolute right-0 mt-2 w-56 bg-dark-800 border border-dark-700 rounded-lg shadow-xl py-2">
-                      <button
-                        onClick={() => handleNavigation("profile-settings")}
+                      <Link
+                        to={routeFor("profile-settings")} onClick={closeMenus}
                         className="w-full text-left px-4 py-2 text-sm text-slate-300 hover:bg-dark-700/50 hover:text-white transition-colors flex items-center gap-2"
                       >
                         <svg
@@ -288,9 +280,9 @@ function Header({ onLogout }) {
                           />
                         </svg>
                         Profile Settings
-                      </button>
-                      <button
-                        onClick={() => handleNavigation("account-settings")}
+                      </Link>
+                      <Link
+                        to={routeFor("account-settings")} onClick={closeMenus}
                         className="w-full text-left px-4 py-2 text-sm text-slate-300 hover:bg-dark-700/50 hover:text-white transition-colors flex items-center gap-2"
                       >
                         <svg
@@ -313,7 +305,7 @@ function Header({ onLogout }) {
                           />
                         </svg>
                         Account Settings
-                      </button>
+                      </Link>
                       <div className="my-1 border-t border-dark-700"></div>
                       <button
                         onClick={handleLogout}
@@ -340,27 +332,37 @@ function Header({ onLogout }) {
               </>
             ) : (
               <>
-                <button
-                  onClick={() => handleNavigation("login")}
+                <Link
+                  to={routeFor("login")} onClick={closeMenus}
                   className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors"
                 >
                   Sign In
-                </button>
-                <button
-                  onClick={() => handleNavigation("signup")}
+                </Link>
+                <Link
+                  to={routeFor("signup")} onClick={closeMenus}
                   className="btn-primary px-5 py-2 text-sm"
                 >
                   Get Started
-                </button>
+                </Link>
               </>
             )}
           </div>
 
           {/* Mobile menu button */}
-          <button
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden p-2 text-slate-300 hover:text-white hover:bg-dark-700/50 rounded-lg transition-all"
-          >
+          <div className="flex items-center gap-1 md:hidden">
+            <button
+              onClick={toggleTheme}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-dark-700/50 hover:text-slate-100 transition-colors"
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            >
+              {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+            </button>
+            <button
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              className="p-2 text-slate-300 hover:text-slate-100 hover:bg-dark-700/50 rounded-lg transition-all"
+              aria-label={isMenuOpen ? "Close navigation" : "Open navigation"}
+              aria-expanded={isMenuOpen}
+            >
             <svg
               className="h-6 w-6"
               fill="none"
@@ -383,21 +385,27 @@ function Header({ onLogout }) {
                 />
               )}
             </svg>
-          </button>
+            </button>
+          </div>
         </div>
 
         {/* Mobile Navigation */}
         {isMenuOpen && (
           <div className="md:hidden py-4 border-t border-dark-700/50">
             <div className="flex flex-col space-y-1">
-              {navigationItems.map((item, index) => (
-                <button
-                  key={index}
-                  onClick={item.onClick}
-                  className="text-left px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white hover:bg-dark-700/50 rounded-lg transition-all"
+              {navigationItems.map((item) => (
+                <Link
+                  key={item.path}
+                  to={routeFor(item.path)} onClick={closeMenus}
+                  aria-current={location.pathname === item.path ? "page" : undefined}
+                  className={`text-left px-4 py-2.5 text-sm font-semibold rounded-lg transition-colors ${
+                    location.pathname === item.path
+                      ? "bg-primary-500/10 text-primary-600"
+                      : "text-slate-300 hover:text-slate-100 hover:bg-dark-700/50"
+                  }`}
                 >
                   {item.label}
-                </button>
+                </Link>
               ))}
 
               {user ? (
@@ -428,12 +436,12 @@ function Header({ onLogout }) {
                         </p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleNavigation("profile-settings")}
+                    <Link
+                      to={routeFor("profile-settings")} onClick={closeMenus}
                       className="w-full text-left px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white hover:bg-dark-700/50 rounded-lg transition-all"
                     >
                       Profile Settings
-                    </button>
+                    </Link>
                     <button
                       onClick={handleLogout}
                       className="w-full text-left px-4 py-2.5 text-sm font-medium text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded-lg transition-all"
@@ -444,18 +452,18 @@ function Header({ onLogout }) {
                 </>
               ) : (
                 <div className="pt-3 mt-3 border-t border-dark-700/50 space-y-1">
-                  <button
-                    onClick={() => handleNavigation("login")}
+                  <Link
+                    to={routeFor("login")} onClick={closeMenus}
                     className="w-full text-left px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white hover:bg-dark-700/50 rounded-lg transition-all"
                   >
                     Sign In
-                  </button>
-                  <button
-                    onClick={() => handleNavigation("signup")}
+                  </Link>
+                  <Link
+                    to={routeFor("signup")} onClick={closeMenus}
                     className="w-full btn-primary text-sm py-2.5"
                   >
                     Get Started
-                  </button>
+                  </Link>
                 </div>
               )}
             </div>

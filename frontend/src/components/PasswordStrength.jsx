@@ -23,10 +23,10 @@ function PasswordStrength({ password, onStrengthChange }) {
       const suggestions = [];
 
       // Length check
-      if (pwd.length >= 8) {
+      if (pwd.length >= 12) {
         score += 1;
       } else {
-        suggestions.push("Use at least 8 characters");
+        suggestions.push("Use at least 12 characters");
       }
 
       // Uppercase check
@@ -51,7 +51,7 @@ function PasswordStrength({ password, onStrengthChange }) {
       }
 
       // Special character check
-      if (/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pwd)) {
+      if (/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(pwd)) {
         score += 1;
       } else {
         suggestions.push("Add special characters (!@#$%^&*)");

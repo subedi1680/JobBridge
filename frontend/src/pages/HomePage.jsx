@@ -1,275 +1,16 @@
+import {
+  ArrowRight,
+  BadgeCheck,
+  BriefcaseBusiness,
+  Building2,
+  Check,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
-
-// Hero Section Component
-function Hero() {
-  return (
-    <section className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-dark-950 via-dark-900 to-dark-800 pt-20 pb-16 px-4 sm:px-6 lg:px-8 overflow-hidden">
-      {/* Background Effects */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary-900/20 via-transparent to-transparent"></div>
-      <div className="absolute top-1/4 left-1/4 w-72 h-72 bg-primary-500/10 rounded-full blur-3xl animate-pulse"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-primary-400/5 rounded-full blur-3xl animate-pulse delay-1000"></div>
-
-      <div className="relative max-w-7xl mx-auto text-center animate-fade-in">
-        <div className="mb-12">
-          <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold text-slate-100 mb-8 leading-tight">
-            Welcome to
-            <span className="gradient-text block mt-2">JobBridge</span>
-          </h1>
-          <p className="text-lg sm:text-xl lg:text-2xl text-slate-300 mb-16 max-w-4xl mx-auto leading-relaxed">
-            Your gateway to connecting talented professionals with amazing
-            opportunities. Whether you're seeking your next career move or
-            looking to hire top talent,
-            <span className="text-primary-400 font-semibold">
-              {" "}
-              JobBridge
-            </span>{" "}
-            is here to help you succeed.
-          </p>
-
-          {/* Call to Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 lg:gap-6 justify-center items-center max-w-md mx-auto">
-            <button
-              onClick={() => (window.location.href = "#features")}
-              className="btn-primary text-lg px-8 py-4 w-full sm:w-auto flex items-center justify-center gap-2"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              Learn More
-            </button>
-            <button
-              onClick={() => (window.location.href = "#contact")}
-              className="btn-secondary text-lg px-8 py-4 w-full sm:w-auto flex items-center justify-center gap-2"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                />
-              </svg>
-              Get in Touch
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// Features Section Component
-function Features() {
-  const features = [
-    {
-      icon: (
-        <svg
-          className="w-10 h-10"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-          />
-        </svg>
-      ),
-      title: "Smart Job Matching",
-      description:
-        "Our intelligent platform connects job seekers with opportunities that match their skills and career goals.",
-    },
-    {
-      icon: (
-        <svg
-          className="w-10 h-10"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-          />
-        </svg>
-      ),
-      title: "Top Companies",
-      description:
-        "Access exclusive opportunities from leading companies across various industries and sectors.",
-    },
-    {
-      icon: (
-        <svg
-          className="w-10 h-10"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M13 10V3L4 14h7v7l9-11h-7z"
-          />
-        </svg>
-      ),
-      title: "Quick Applications",
-      description:
-        "Streamlined application process that saves time for both job seekers and employers.",
-    },
-    {
-      icon: (
-        <svg
-          className="w-10 h-10"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-      ),
-      title: "Trusted Platform",
-      description:
-        "A secure and reliable platform that prioritizes user privacy and data protection.",
-    },
-  ];
-
-  return (
-    <section
-      id="features"
-      className="py-20 lg:py-32 bg-dark-900 relative overflow-hidden"
-    >
-      {/* Background decoration */}
-      <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-full h-px bg-gradient-to-r from-transparent via-primary-500/50 to-transparent"></div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-        <div className="text-center mb-16 lg:mb-20 animate-fade-in">
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-100 mb-6">
-            Why Choose <span className="gradient-text">JobBridge</span>?
-          </h2>
-          <p className="text-lg lg:text-xl text-slate-300 max-w-3xl mx-auto leading-relaxed">
-            We provide a comprehensive platform that makes career connections
-            simple, efficient, and successful for everyone involved.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
-          {features.map((feature, index) => (
-            <div
-              key={index}
-              className="group glass-card-hover p-6 lg:p-8 rounded-2xl text-center animate-scale-in hover:scale-105 transition-all duration-300"
-              style={{ animationDelay: `${index * 0.1}s` }}
-            >
-              <div className="inline-flex items-center justify-center w-16 h-16 lg:w-20 lg:h-20 bg-gradient-to-br from-primary-500/20 to-primary-600/20 text-primary-400 rounded-2xl mb-6 group-hover:scale-110 transition-transform duration-300">
-                {feature.icon}
-              </div>
-              <h3 className="text-xl lg:text-2xl font-bold text-slate-100 mb-4">
-                {feature.title}
-              </h3>
-              <p className="text-slate-300 leading-relaxed">
-                {feature.description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// CTA Section Component
-function CTA() {
-  const navigate = useNavigate();
-
-  return (
-    <section
-      id="contact"
-      className="py-20 lg:py-32 bg-gradient-to-br from-dark-800 to-dark-900 relative overflow-hidden"
-    >
-      {/* Background Effects */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-primary-900/10 via-transparent to-transparent"></div>
-      <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-primary-500/5 rounded-full blur-3xl"></div>
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative animate-fade-in">
-        <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-100 mb-6">
-          Ready to Get <span className="gradient-text">Started</span>?
-        </h2>
-        <p className="text-lg lg:text-xl text-slate-300 mb-12 max-w-2xl mx-auto leading-relaxed">
-          Join thousands of professionals who trust JobBridge to advance their
-          careers and connect with amazing opportunities.
-        </p>
-
-        <div className="flex flex-col sm:flex-row gap-4 lg:gap-6 justify-center items-center max-w-md mx-auto">
-          <button
-            onClick={() => navigate("/contact")}
-            className="btn-primary text-lg px-8 py-4 w-full sm:w-auto flex items-center justify-center gap-2"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-              />
-            </svg>
-            Contact Us
-          </button>
-          <button
-            onClick={() => navigate("/signup")}
-            className="btn-secondary text-lg px-8 py-4 w-full sm:w-auto flex items-center justify-center gap-2"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"
-              />
-            </svg>
-            Sign Up
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 function HomePage() {
   const { user, logout } = useAuth();
@@ -282,10 +23,202 @@ function HomePage() {
 
   return (
     <div className="min-h-screen bg-dark-950 text-slate-100">
-      <Header user={user} onLogout={handleLogout} />
-      <Hero />
-      <Features />
-      <CTA />
+      <Header onLogout={handleLogout} />
+
+      <main>
+        <section className="px-4 pb-20 pt-28 sm:px-6 lg:px-8 lg:pb-28 lg:pt-32">
+          <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16">
+            <div className="max-w-2xl animate-fade-in">
+              <p className="mb-5 text-sm font-bold text-primary-600">
+                A clearer path through hiring
+              </p>
+              <h1 className="text-4xl font-extrabold leading-[1.08] tracking-[-0.04em] text-slate-100 sm:text-5xl lg:text-6xl">
+                Find work that fits. Hire people who do.
+              </h1>
+              <p className="mt-6 max-w-xl text-lg leading-8 text-slate-400">
+                JobBridge connects job seekers and employers through focused
+                search, complete profiles, and faster application workflows.
+              </p>
+
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <button
+                  onClick={() => navigate("/job-listings")}
+                  className="btn-primary px-6"
+                >
+                  Browse open roles
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+                <button
+                  onClick={() =>
+                    navigate(
+                      user?.userType === "employer"
+                        ? "/employer/post-job"
+                        : "/signup",
+                    )
+                  }
+                  className="btn-secondary px-6"
+                >
+                  {user?.userType === "employer"
+                    ? "Post a job"
+                    : "Hire with JobBridge"}
+                </button>
+              </div>
+
+              <div className="mt-9 grid max-w-xl grid-cols-1 gap-3 text-sm font-semibold text-slate-400 sm:grid-cols-3">
+                {[
+                  "Relevant job search",
+                  "Clear application status",
+                  "Structured hiring tools",
+                ].map((item) => (
+                  <span key={item} className="flex items-center gap-2">
+                    <Check
+                      size={17}
+                      className="text-primary-600"
+                      aria-hidden="true"
+                    />
+                    {item}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <figure className="relative animate-slide-up">
+              <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-primary-500/8" />
+              <img
+                src="/jobbridge-career-conversation-1280.webp" srcSet="/jobbridge-career-conversation-640.webp 640w, /jobbridge-career-conversation-960.webp 960w, /jobbridge-career-conversation-1280.webp 1280w" sizes="(min-width: 1024px) 50vw, 100vw" fetchPriority="high"
+                alt="Two professionals reviewing a resume together in a Kathmandu workspace"
+                width="1536"
+                height="1024"
+                className="aspect-[3/2] w-full rounded-2xl border border-dark-700/50 object-cover shadow-[0_24px_60px_rgb(15_23_42/0.14)]"
+              />
+              <figcaption className="mt-3 text-sm text-slate-400">
+                Better conversations start with better information.
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section className="border-y border-dark-700/50 bg-dark-900 px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
+          <div className="mx-auto max-w-7xl">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-extrabold tracking-[-0.03em] text-slate-100 sm:text-4xl">
+                Built for both sides of hiring
+              </h2>
+              <p className="mt-4 text-lg leading-8 text-slate-400">
+                Each workspace keeps the next important action visible without
+                burying users in dashboards and decoration.
+              </p>
+            </div>
+
+            <div className="mt-12 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+              <article className="glass-card p-7 sm:p-9">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-500/10 text-primary-600">
+                  <Search size={24} aria-hidden="true" />
+                </div>
+                <h3 className="mt-7 text-2xl font-bold text-slate-100">
+                  For job seekers
+                </h3>
+                <p className="mt-3 max-w-xl leading-7 text-slate-400">
+                  Search relevant roles, compare the details that matter, save
+                  opportunities, and follow every application from one place.
+                </p>
+                <button
+                  onClick={() => navigate("/job-listings")}
+                  className="mt-7 inline-flex items-center gap-2 font-bold text-primary-600 hover:text-primary-700"
+                >
+                  Explore jobs <ArrowRight size={17} aria-hidden="true" />
+                </button>
+              </article>
+
+              <article className="rounded-2xl bg-primary-900 p-7 text-white shadow-[0_20px_50px_rgb(12_61_91/0.18)] sm:p-9">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 text-white">
+                  <Building2 size={24} aria-hidden="true" />
+                </div>
+                <h3 className="mt-7 text-2xl font-bold text-white">
+                  For employers
+                </h3>
+                <p className="mt-3 leading-7 text-slate-300">
+                  Publish roles, review candidates, compare fit, and move
+                  applications forward with less administrative work.
+                </p>
+                <button
+                  onClick={() => navigate("/signup")}
+                  className="mt-7 inline-flex items-center gap-2 font-bold text-white hover:text-primary-200"
+                >
+                  Start hiring <ArrowRight size={17} aria-hidden="true" />
+                </button>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="px-4 py-20 sm:px-6 lg:px-8 lg:py-24">
+          <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
+            <div>
+              <h2 className="text-3xl font-extrabold tracking-[-0.03em] text-slate-100 sm:text-4xl">
+                Hiring information you can act on
+              </h2>
+              <p className="mt-4 text-lg leading-8 text-slate-400">
+                JobBridge organizes the process around decisions, not vanity
+                metrics.
+              </p>
+            </div>
+
+            <div className="divide-y divide-dark-700/50 border-y border-dark-700/50">
+              {[
+                {
+                  icon: <BriefcaseBusiness size={22} aria-hidden="true" />,
+                  title: "Focused role discovery",
+                  body: "Filter by location, work mode, experience, and category without losing context.",
+                },
+                {
+                  icon: <BadgeCheck size={22} aria-hidden="true" />,
+                  title: "Comparable candidate profiles",
+                  body: "Review experience, skills, documents, and application history in a consistent structure.",
+                },
+                {
+                  icon: <ShieldCheck size={22} aria-hidden="true" />,
+                  title: "Clear account and privacy controls",
+                  body: "Keep profile, communication, and account settings visible and understandable.",
+                },
+              ].map(({ icon, title, body }) => (
+                <article key={title} className="grid gap-4 py-7 sm:grid-cols-[48px_1fr]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-500/10 text-primary-600">
+                    {icon}
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-100">{title}</h3>
+                    <p className="mt-2 max-w-2xl leading-7 text-slate-400">
+                      {body}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="px-4 pb-20 sm:px-6 lg:px-8 lg:pb-28">
+          <div className="mx-auto flex max-w-7xl flex-col justify-between gap-8 rounded-2xl bg-primary-900 px-7 py-10 text-white sm:px-10 lg:flex-row lg:items-center lg:px-12">
+            <div className="max-w-2xl">
+              <h2 className="text-3xl font-extrabold tracking-[-0.03em] text-white">
+                Make the next career move clearer.
+              </h2>
+              <p className="mt-3 text-lg text-slate-300">
+                Create a focused profile or publish your next role.
+              </p>
+            </div>
+            <button
+              onClick={() => navigate(user ? "/job-listings" : "/signup")}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-6 font-bold text-primary-900 transition-colors hover:bg-primary-50"
+            >
+              {user ? "Browse jobs" : "Create an account"}
+              <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      </main>
+
       <Footer user={user} />
     </div>
   );

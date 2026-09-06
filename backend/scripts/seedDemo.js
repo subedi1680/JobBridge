@@ -1,0 +1,59 @@
+const mongoose = require("mongoose");
+const User = require("../models/User");
+const Job = require("../models/Job");
+
+function validateDemoTarget(env) {
+  if (env.NODE_ENV === "production" || env.ALLOW_DEMO_SEED !== "true") {
+    throw new Error("Demo seed requires ALLOW_DEMO_SEED=true outside production");
+  }
+  // Deliberately exclude credentials, remote hosts, query options and replica sets.
+  if (!/^mongodb:\/\/(127\.0\.0\.1|localhost):\d{1,5}\/jobbridge_demo_[a-z0-9_]+$/.test(env.DEMO_MONGODB_URI || "")) {
+    throw new Error("Use a dedicated localhost jobbridge_demo_* database URI");
+  }
+  if (!env.DEMO_PASSWORD || env.DEMO_PASSWORD.length < 16) {
+    throw new Error("Supply a DEMO_PASSWORD of at least 16 characters");
+  }
+  return env.DEMO_MONGODB_URI;
+}
+
+async function seed(env = process.env) {
+  const uri = validateDemoTarget(env);
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000, autoCreate: false, autoIndex: false });
+  try {
+    if ((await mongoose.connection.db.listCollections().toArray()).length) {
+      throw new Error("Refusing to seed a nonempty database; choose a fresh demo name");
+    }
+    await User.createIndexes();
+    await Job.createIndexes();
+    const employer = await User.create({
+      firstName: "Demo", lastName: "Employer", email: "employer@example.com",
+      password: env.DEMO_PASSWORD, userType: "employer", isEmailVerified: true,
+      employerProfile: { companyName: "Synthetic Studio", companySize: "11-50", industry: "Technology", companyLocation: "Kathmandu", companyDescription: "Fictional organization for local demonstrations." },
+    });
+    await User.create({
+      firstName: "Demo", lastName: "Candidate", email: "candidate@example.com",
+      password: env.DEMO_PASSWORD, userType: "jobseeker", isEmailVerified: true,
+      profile: { location: "Kathmandu", bio: "Synthetic candidate, not a real person." },
+      jobSeekerProfile: { headline: "Frontend developer", skills: ["JavaScript", "React", "CSS"], experience: "entry", experienceLevel: "entry" },
+    });
+    const titles = ["Frontend Developer", "Backend Developer", "Product Designer", "QA Engineer", "Marketing Associate", "Data Analyst"];
+    await Job.create(titles.map((title, index) => ({
+      title, company: employer._id, companyName: "Synthetic Studio", location: index % 2 ? "Remote" : "Kathmandu",
+      description: `Synthetic demonstration role: ${title}. Collaborate with a small team, document decisions and deliver accessible, tested work. This is not a real vacancy.`,
+      jobType: index === 4 ? "internship" : "full-time", workMode: index % 2 ? "remote" : "hybrid",
+      experienceLevel: index < 2 ? "entry" : "mid", category: index === 4 ? "marketing" : index === 2 ? "design" : "technology",
+      skills: index === 0 ? ["React", "JavaScript", "CSS"] : index === 1 ? ["Node.js", "MongoDB"] : ["Communication"],
+      salary: { min: 30000 + index * 5000, max: 50000 + index * 5000, currency: "NPR", period: "monthly" },
+      applicationDeadline: new Date(Date.now() + 30 * 86400000), status: "active",
+    })));
+    console.log("Created 2 synthetic accounts and 6 jobs. Login: employer@example.com or candidate@example.com with your supplied DEMO_PASSWORD.");
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+if (require.main === module) {
+  require("dotenv").config();
+  seed().catch((error) => { console.error(error.message); process.exitCode = 1; });
+}
+module.exports = { validateDemoTarget, seed };

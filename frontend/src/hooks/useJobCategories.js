@@ -1,25 +1,23 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 
 export function useJobCategories(includeAll = false) {
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
 
-  const fetchCategories = async () => {
+
+  const fetchCategories = useCallback(async () => {
     try {
       setIsLoading(true);
       const response = await fetch(
         `${import.meta.env.VITE_API_URL}/jobs/categories`
       );
       const data = await response.json();
-      
+
       if (data.success) {
         let categoriesList = data.data.categories;
-        
+
         // Add "All Categories" option if requested (for filtering)
         if (includeAll) {
           categoriesList = [
@@ -27,7 +25,7 @@ export function useJobCategories(includeAll = false) {
             ...categoriesList
           ];
         }
-        
+
         setCategories(categoriesList);
         setError(null);
       } else {
@@ -39,11 +37,14 @@ export function useJobCategories(includeAll = false) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [includeAll]);
 
   const refetch = () => {
     fetchCategories();
   };
 
-  return { categories, isLoading, error, refetch };
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+return { categories, isLoading, error, refetch };
 }

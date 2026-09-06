@@ -1,720 +1,152 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const EmailVerification = require('../models/EmailVerification');
 const PasswordReset = require('../models/PasswordReset');
 const { auth } = require('../middleware/auth');
-const { 
-  generatePIN, 
-  sendVerificationEmail,
-  generateResetToken,
-  sendPasswordResetEmail,
-  sendPasswordResetConfirmation
-} = require('../utils/emailService');
-
+const { authThrottle } = require('../middleware/authThrottle');
+const { passwordIsValid, passwordMessage, hashToken, hashPIN, generateToken } = require('../utils/credentials');
+const { generatePIN, sendVerificationEmail, generateResetToken, sendPasswordResetEmail, sendPasswordResetConfirmation } = require('../utils/emailService');
 const router = express.Router();
-
-// Generate JWT Token
-const generateToken = (userId) => {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE
-  });
+const emailRule = () => body('email').isString().bail().isLength({ max: 254 }).isEmail().normalizeEmail();
+const passwordRule = () => body('password').custom(passwordIsValid).withMessage(passwordMessage);
+const confirmRule = () => body('confirmPassword').custom((value, { req }) => value === req.body.password).withMessage('Passwords do not match');
+const validate = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ success: false, message: 'Validation failed', errors: errors.array().map(({ path, msg }) => ({ path, msg })) });
+  next();
 };
+const fail = (res, error) => {
+  console.error('Authentication request failed:', error.name);
+  return res.status(error.code === 11000 ? 409 : 500).json({ success: false, message: error.code === 11000 ? 'Account already exists. Please sign in.' : 'Unable to complete this request. Please try again.' });
+};
+const emailBudget = authThrottle({ scope: 'auth-email', limit: 5, windowMs: 60 * 60 * 1000 });
+const cooldown = authThrottle({ scope: 'auth-email-cooldown', limit: 1, windowMs: 60 * 1000, cooldown: true });
+router.use(authThrottle({ scope: 'auth-total', limit: 100 }));
+router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-// @route   POST /api/auth/signup
-// @desc    Send verification PIN to email (Step 1)
-// @access  Public
-router.post('/signup', [
-  body('firstName')
-    .trim()
-    .isLength({ min: 2, max: 50 })
-    .withMessage('First name must be between 2 and 50 characters'),
-  body('lastName')
-    .trim()
-    .isLength({ min: 2, max: 50 })
-    .withMessage('Last name must be between 2 and 50 characters'),
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please enter a valid email address'),
-  body('password')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters long')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
-  body('confirmPassword')
-    .custom((value, { req }) => {
-      if (value !== req.body.password) {
-        throw new Error('Passwords do not match');
-      }
-      return true;
-    }),
-  body('userType')
-    .isIn(['jobseeker', 'employer'])
-    .withMessage('User type must be either jobseeker or employer'),
-  body('agreeToTerms')
-    .isBoolean()
-    .custom((value) => {
-      if (!value) {
-        throw new Error('You must agree to the terms and conditions');
-      }
-      return true;
-    })
-], async (req, res) => {
+router.post('/signup', [emailRule(), passwordRule(), confirmRule(),
+  body('firstName').isString().bail().trim().isLength({ min: 2, max: 50 }),
+  body('lastName').isString().bail().trim().isLength({ min: 2, max: 50 }),
+  body('userType').isIn(['jobseeker', 'employer']),
+  body('agreeToTerms').equals('true'), validate, emailBudget, cooldown], async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
-    const { firstName, lastName, email, password, userType } = req.body;
-
-    // Check if user already exists
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'User already exists with this email address'
-      });
-    }
-
-    // Delete any existing verification for this email
+    const { email, firstName, lastName, password, userType } = req.body;
+    if (await User.exists({ email })) return res.status(409).json({ success: false, message: 'Account already exists. Please sign in.' });
+    const pin = generatePIN();
+    const passwordHash = await bcrypt.hash(password, 12);
     await EmailVerification.deleteMany({ email });
-
-    // Generate PIN
-    const pin = generatePIN();
-
-    // Store verification data temporarily
-    const verification = new EmailVerification({
-      email,
-      pin,
-      userData: {
-        firstName,
-        lastName,
-        password,
-        userType
-      }
-    });
-
-    await verification.save();
-
-    // Send verification email
-    const emailResult = await sendVerificationEmail(email, pin, firstName);
-
-    if (!emailResult.success) {
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send verification email. Please try again.'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Verification PIN sent to your email. Please check your inbox.',
-      data: {
-        email,
-        expiresIn: '15 minutes'
-      }
-    });
-
-  } catch (error) {
-    console.error('Signup error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error during registration',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    await EmailVerification.create({ email, pinHash: hashPIN(pin), userData: { firstName, lastName, passwordHash, userType } });
+    const sent = await sendVerificationEmail(email, pin, firstName);
+    if (!sent.success) return res.status(503).json({ success: false, message: 'Email could not be sent. Please try again in a minute.' });
+    return res.json({ success: true, message: 'Verification PIN sent to your email.', data: { email, expiresIn: '15 minutes' } });
+  } catch (error) { return fail(res, error); }
 });
 
-// @route   POST /api/auth/verify-email
-// @desc    Verify PIN and complete registration (Step 2)
-// @access  Public
-router.post('/verify-email', [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please enter a valid email address'),
-  body('pin')
-    .isLength({ min: 6, max: 6 })
-    .withMessage('PIN must be 6 digits')
-], async (req, res) => {
+router.post('/verify-email', [emailRule(), body('pin').isString().bail().matches(/^\d{6}$/), validate,
+  authThrottle({ scope: 'verify', limit: 5 })], async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
     const { email, pin } = req.body;
-
-    // Find verification record
-    const verification = await EmailVerification.findOne({ 
-      email,
-      verified: false
+    // Increment on every attempt atomically, so concurrent guesses cannot reset the budget.
+    const pending = await EmailVerification.findOneAndUpdate(
+      { email, verified: false, attempts: { $lt: 5 }, expiresAt: { $gt: new Date() }, pinHash: { $exists: true } },
+      { $inc: { attempts: 1 } }, { new: true });
+    if (!pending || pending.pinHash !== hashPIN(pin)) return res.status(400).json({ success: false, message: 'Invalid or expired verification. Please check the PIN or register again.' });
+    let user;
+    await mongoose.connection.transaction(async (session) => {
+      const claimed = await EmailVerification.findOneAndDelete({ _id: pending._id, pinHash: hashPIN(pin), verified: false, expiresAt: { $gt: new Date() } }, { session });
+      if (!claimed) throw new Error('Verification already used');
+      user = User.fromVerifiedRegistration(email, claimed.userData);
+      await user.save({ session });
     });
-
-    if (!verification) {
-      return res.status(400).json({
-        success: false,
-        message: 'Verification request not found or already used. Please sign up again.'
-      });
-    }
-
-    // Check if expired
-    if (verification.expiresAt < new Date()) {
-      await EmailVerification.deleteOne({ _id: verification._id });
-      return res.status(400).json({
-        success: false,
-        message: 'Verification PIN has expired. Please sign up again.'
-      });
-    }
-
-    // Check attempts
-    if (verification.attempts >= 5) {
-      await EmailVerification.deleteOne({ _id: verification._id });
-      return res.status(400).json({
-        success: false,
-        message: 'Too many failed attempts. Please sign up again.'
-      });
-    }
-
-    // Verify PIN
-    if (verification.pin !== pin) {
-      verification.attempts += 1;
-      await verification.save();
-      
-      return res.status(400).json({
-        success: false,
-        message: `Invalid PIN. ${5 - verification.attempts} attempts remaining.`
-      });
-    }
-
-    // PIN is correct - Create user
-    const { firstName, lastName, password, userType } = verification.userData;
-
-    const user = new User({
-      firstName,
-      lastName,
-      email,
-      password,
-      userType,
-      isEmailVerified: true
-    });
-
-    await user.save();
-
-    // Mark verification as used
-    verification.verified = true;
-    await verification.save();
-
-    // Generate JWT token
-    const token = generateToken(user._id);
-
-    res.status(201).json({
-      success: true,
-      message: 'Email verified successfully! Your account has been created.',
-      data: {
-        user: user.toProfileJSON(), // Use toProfileJSON to get avatar URL
-        token
-      }
-    });
-
-  } catch (error) {
-    console.error('Verification error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error during verification',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    return res.status(201).json({ success: true, message: 'Email verified successfully!', data: { user: user.toProfileJSON(), token: generateToken(user) } });
+  } catch (error) { return fail(res, error); }
 });
 
-// @route   POST /api/auth/resend-pin
-// @desc    Resend verification PIN
-// @access  Public
-router.post('/resend-pin', [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please enter a valid email address')
-], async (req, res) => {
+router.post('/resend-pin', [emailRule(), validate, emailBudget, cooldown], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
-    const { email } = req.body;
-
-    // Find existing verification
-    const verification = await EmailVerification.findOne({ 
-      email,
-      verified: false
-    });
-
-    if (!verification) {
-      return res.status(400).json({
-        success: false,
-        message: 'No pending verification found. Please sign up again.'
-      });
-    }
-
-    // Generate new PIN
     const pin = generatePIN();
-    verification.pin = pin;
-    verification.expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    verification.attempts = 0;
-    await verification.save();
-
-    // Send new PIN
-    const emailResult = await sendVerificationEmail(
-      email, 
-      pin, 
-      verification.userData.firstName
-    );
-
-    if (!emailResult.success) {
-      return res.status(500).json({
-        success: false,
-        message: 'Failed to send verification email. Please try again.'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'New verification PIN sent to your email.'
-    });
-
-  } catch (error) {
-    console.error('Resend PIN error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    const pending = await EmailVerification.findOneAndUpdate(
+      { email: req.body.email, verified: false, attempts: { $lt: 5 }, expiresAt: { $gt: new Date() }, 'userData.passwordHash': { $exists: true } },
+      { $set: { pinHash: hashPIN(pin) } }, { new: true });
+    // Resending never extends expiry or resets the attempt count.
+    if (pending) await sendVerificationEmail(pending.email, pin, pending.userData.firstName);
+    return res.json({ success: true, message: 'If a pending registration exists, a new PIN has been sent. Otherwise register again.' });
+  } catch (error) { return fail(res, error); }
 });
 
-// @route   POST /api/auth/login
-// @desc    Login user
-// @access  Public
-router.post('/login', [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please enter a valid email address'),
-  body('password')
-    .notEmpty()
-    .withMessage('Password is required')
-], async (req, res) => {
+router.post('/login', [emailRule(), body('password').isString().bail().isLength({ min: 1, max: 1024 }), validate,
+  authThrottle({ scope: 'login', limit: 15 })], async (req, res) => {
   try {
-    // Check for validation errors
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
+    const user = await User.findByEmail(req.body.email);
+    if (!user || !user.isActive || user.isLocked || !(await user.comparePassword(req.body.password))) {
+      if (user && !user.isLocked) await user.incLoginAttempts();
+      return res.status(401).json({ success: false, message: 'Unable to sign in. Check your credentials or try again later.' });
     }
-
-    const { email, password } = req.body;
-
-    // Find user by email and include password
-    const user = await User.findByEmail(email);
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password'
-      });
-    }
-
-    // Check if account is locked
-    if (user.isLocked) {
-      return res.status(423).json({
-        success: false,
-        message: 'Account is temporarily locked due to too many failed login attempts. Please try again later.'
-      });
-    }
-
-    // Check if account is active
-    if (!user.isActive) {
-      return res.status(401).json({
-        success: false,
-        message: 'Account has been deactivated. Please contact support.'
-      });
-    }
-
-    // Verify password
-    const isPasswordValid = await user.comparePassword(password);
-    if (!isPasswordValid) {
-      // Increment login attempts
-      await user.incLoginAttempts();
-
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password'
-      });
-    }
-
-    // Reset login attempts on successful login
-    if (user.loginAttempts > 0) {
-      await user.resetLoginAttempts();
-    }
-
-    // Update last login
+    await user.resetLoginAttempts();
     await user.updateLastLogin();
-
-    // Generate JWT token
-    const token = generateToken(user._id);
-
-    res.json({
-      success: true,
-      message: 'Login successful',
-      data: {
-        user: user.toProfileJSON(), // Use toProfileJSON to get avatar URL
-        token
-      }
-    });
-
-  } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error during login',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    return res.json({ success: true, message: 'Login successful', data: { user: user.toProfileJSON(), token: generateToken(user) } });
+  } catch (error) { return fail(res, error); }
 });
-
-// @route   GET /api/auth/me
-// @desc    Get current user profile
-// @access  Private
 router.get('/me', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.user.userId).select('-password -loginAttempts -lockUntil');
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found'
-      });
-    }
-
-    res.json({
-      success: true,
-      data: { user: user.toProfileJSON() }
-    });
-
-  } catch (error) {
-    console.error('Get profile error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    const user = await User.findById(req.user.id);
+    return res.json({ success: true, data: { user: user.toProfileJSON() } });
+  } catch (error) { return fail(res, error); }
 });
-
-// @route   POST /api/auth/logout
-// @desc    Logout user (client-side token removal)
-// @access  Private
-router.post('/logout', auth, (req, res) => {
-  // In a stateless JWT system, logout is handled client-side by removing the token
-  // This endpoint exists for consistency and future enhancements (like token blacklisting)
-  res.json({
-    success: true,
-    message: 'Logged out successfully'
-  });
+router.post('/logout', auth, async (req, res) => {
+  try {
+    await User.updateOne({ _id: req.user.id }, { $inc: { sessionVersion: 1 } });
+    return res.json({ success: true, message: 'Signed out of all sessions.' });
+  } catch (error) { return fail(res, error); }
 });
-
-// @route   POST /api/auth/refresh
-// @desc    Refresh JWT token
-// @access  Private
 router.post('/refresh', auth, async (req, res) => {
   try {
-    const user = await User.findById(req.user.userId);
-
-    if (!user || !user.isActive) {
-      return res.status(401).json({
-        success: false,
-        message: 'User not found or inactive'
-      });
-    }
-
-    // Generate new token
-    const token = generateToken(user._id);
-
-    res.json({
-      success: true,
-      message: 'Token refreshed successfully',
-      data: { token }
-    });
-
-  } catch (error) {
-    console.error('Token refresh error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    const user = await User.findById(req.user.id);
+    return res.json({ success: true, data: { token: generateToken(user, req.user.sessionStartedAt) } });
+  } catch (error) { return fail(res, error); }
 });
-
-// @route   POST /api/auth/forgot-password
-// @desc    Request password reset (send email with reset link)
-// @access  Public
-router.post('/forgot-password', [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please enter a valid email address')
-], async (req, res) => {
+router.post('/forgot-password', [emailRule(), validate, emailBudget, cooldown], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
+    const user = await User.findOne({ email: req.body.email, isActive: true });
+    if (user) {
+      const token = generateResetToken();
+      await PasswordReset.deleteMany({ userId: user._id });
+      await PasswordReset.create({ email: user.email, userId: user._id, token: hashToken(token) });
+      await sendPasswordResetEmail(user.email, token, user.firstName);
     }
-
-    const { email } = req.body;
-
-    // Find user by email
-    const user = await User.findOne({ email });
-
-    // Always return success message for security (don't reveal if email exists)
-    const successMessage = 'If an account exists with this email, you will receive a password reset link shortly.';
-
-    if (!user) {
-      return res.json({
-        success: true,
-        message: successMessage
-      });
-    }
-
-    // Check if user account is active
-    if (!user.isActive) {
-      return res.json({
-        success: true,
-        message: successMessage
-      });
-    }
-
-    // Delete any existing password reset requests for this user
-    await PasswordReset.deleteMany({ email });
-
-    // Generate reset token
-    const resetToken = generateResetToken();
-
-    // Create password reset record
-    const passwordReset = new PasswordReset({
-      email,
-      token: resetToken,
-      userId: user._id
-    });
-
-    await passwordReset.save();
-
-    // Send password reset email
-    console.log('Attempting to send password reset email to:', email);
-    const emailResult = await sendPasswordResetEmail(email, resetToken, user.firstName);
-
-    if (!emailResult.success) {
-      console.error('❌ Failed to send password reset email:', emailResult.error);
-      // Still return success to user for security
-    } else {
-      console.log('✅ Password reset email sent successfully to:', email);
-    }
-
-    res.json({
-      success: true,
-      message: successMessage
-    });
-
-  } catch (error) {
-    console.error('Forgot password error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error. Please try again later.',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    return res.json({ success: true, message: 'If an account exists with this email, you will receive a password reset link shortly.' });
+  } catch (error) { return fail(res, error); }
 });
-
-// @route   POST /api/auth/reset-password
-// @desc    Reset password using token
-// @access  Public
-router.post('/reset-password', [
-  body('token')
-    .notEmpty()
-    .withMessage('Reset token is required'),
-  body('password')
-    .isLength({ min: 6 })
-    .withMessage('Password must be at least 6 characters long')
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
-  body('confirmPassword')
-    .custom((value, { req }) => {
-      if (value !== req.body.password) {
-        throw new Error('Passwords do not match');
-      }
-      return true;
-    })
-], async (req, res) => {
+router.post('/reset-password', [body('token').isString().bail().matches(/^[a-f0-9]{64}$/), passwordRule(), confirmRule(), validate,
+  authThrottle({ scope: 'reset', limit: 10 })], async (req, res) => {
   try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: errors.array()
-      });
-    }
-
-    const { token, password } = req.body;
-
-    // Find password reset record
-    const passwordReset = await PasswordReset.findOne({
-      token,
-      used: false
+    let user;
+    await mongoose.connection.transaction(async (session) => {
+      const reset = await PasswordReset.findOneAndDelete({ token: hashToken(req.body.token), used: false, expiresAt: { $gt: new Date() } }, { session });
+      if (!reset) { const error = new Error('Invalid token'); error.invalidToken = true; throw error; }
+      user = await User.findOne({ _id: reset.userId, isActive: true }).select('+password').session(session);
+      if (!user) throw new Error('Account unavailable');
+      user.password = req.body.password;
+      user.loginAttempts = 0;
+      user.lockUntil = null;
+      await user.save({ session }); // Password hook revokes all existing sessions.
+      await PasswordReset.deleteMany({ userId: user._id }, { session });
     });
-
-    if (!passwordReset) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid or expired reset token. Please request a new password reset.'
-      });
-    }
-
-    // Check if token has expired
-    if (passwordReset.expiresAt < new Date()) {
-      await PasswordReset.deleteOne({ _id: passwordReset._id });
-      return res.status(400).json({
-        success: false,
-        message: 'Reset token has expired. Please request a new password reset.'
-      });
-    }
-
-    // Check attempts (prevent brute force)
-    if (passwordReset.attempts >= 5) {
-      await PasswordReset.deleteOne({ _id: passwordReset._id });
-      return res.status(400).json({
-        success: false,
-        message: 'Too many failed attempts. Please request a new password reset.'
-      });
-    }
-
-    // Find user
-    const user = await User.findById(passwordReset.userId).select('+password');
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'User not found.'
-      });
-    }
-
-    // Check if new password is same as old password
-    const isSamePassword = await user.comparePassword(password);
-    if (isSamePassword) {
-      return res.status(400).json({
-        success: false,
-        message: 'New password must be different from your current password.'
-      });
-    }
-
-    // Update password
-    user.password = password;
-    await user.save();
-
-    // Mark reset token as used
-    passwordReset.used = true;
-    await passwordReset.save();
-
-    // Reset login attempts if any
-    if (user.loginAttempts > 0) {
-      await user.resetLoginAttempts();
-    }
-
-    // Send confirmation email
     await sendPasswordResetConfirmation(user.email, user.firstName);
-
-    res.json({
-      success: true,
-      message: 'Password reset successful! You can now log in with your new password.'
-    });
-
+    return res.json({ success: true, message: 'Password reset successful. Please sign in again.' });
   } catch (error) {
-    console.error('Reset password error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error. Please try again later.',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
+    if (error.invalidToken) return res.status(400).json({ success: false, message: 'Invalid or expired reset token.' });
+    return fail(res, error);
   }
 });
-
-// @route   GET /api/auth/verify-reset-token/:token
-// @desc    Verify if reset token is valid (for frontend validation)
-// @access  Public
 router.get('/verify-reset-token/:token', async (req, res) => {
   try {
-    const { token } = req.params;
-
-    const passwordReset = await PasswordReset.findOne({
-      token,
-      used: false
-    });
-
-    if (!passwordReset) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid or expired reset token.'
-      });
-    }
-
-    if (passwordReset.expiresAt < new Date()) {
-      await PasswordReset.deleteOne({ _id: passwordReset._id });
-      return res.status(400).json({
-        success: false,
-        message: 'Reset token has expired.'
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Token is valid',
-      data: {
-        email: passwordReset.email
-      }
-    });
-
-  } catch (error) {
-    console.error('Verify reset token error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
+    if (!/^[a-f0-9]{64}$/.test(req.params.token)) return res.status(400).json({ success: false, message: 'Invalid or expired reset token.' });
+    const reset = await PasswordReset.exists({ token: hashToken(req.params.token), used: false, expiresAt: { $gt: new Date() } });
+    return res.status(reset ? 200 : 400).json({ success: Boolean(reset), message: reset ? 'Token is valid' : 'Invalid or expired reset token.' });
+  } catch (error) { return fail(res, error); }
 });
-
 module.exports = router;

@@ -1,6 +1,15 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 
+function safeProfile(doc, obj) {
+  const fields = ['_id', 'id', 'firstName', 'lastName', 'fullName', 'email', 'userType',
+    'profile', 'jobSeekerProfile', 'employerProfile', 'notificationSettings',
+    'isEmailVerified', 'isActive', 'createdAt', 'updatedAt', 'avatarUrl'];
+  const profile = Object.fromEntries(fields.filter((key) => obj[key] !== undefined).map((key) => [key, obj[key]]));
+  if (profile.profile) profile.profile = { ...profile.profile, avatar: doc.avatarUrl };
+  return profile;
+}
+
 const userSchema = new mongoose.Schema(
   {
     firstName: {
@@ -22,7 +31,7 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
       match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
         "Please enter a valid email address",
       ],
     },
@@ -171,6 +180,8 @@ const userSchema = new mongoose.Schema(
     },
     // Employer specific fields
     employerProfile: {
+      verificationStatus: { type: String, enum: ['unverified', 'verified'], default: 'unverified' },
+      verifiedAt: { type: Date, default: null },
       companyName: {
         type: String,
         default: null,
@@ -210,6 +221,7 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    sessionVersion: { type: Number, default: 0 },
     notificationSettings: {
       emailNotifications: {
         type: Boolean,
@@ -243,7 +255,7 @@ const userSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-    toJSON: { virtuals: true },
+    toJSON: { virtuals: true, transform: safeProfile },
     toObject: { virtuals: true },
   },
 );
@@ -278,10 +290,14 @@ userSchema.pre("save", async function (next) {
   // Only hash the password if it has been modified (or is new)
   if (!this.isModified("password")) return next();
 
+  // Only the verified-registration factory sets this server-side flag.
+  if (this.isNew && this.$locals.verifiedPasswordHash) return next();
+
   try {
     // Hash password with cost of 12
     const salt = await bcrypt.genSalt(12);
     this.password = await bcrypt.hash(this.password, salt);
+    if (!this.isNew) this.sessionVersion = (this.sessionVersion || 0) + 1;
     next();
   } catch (error) {
     next(error);
@@ -331,15 +347,17 @@ userSchema.methods.updateLastLogin = function () {
 
 // Method to get user data for API responses (excludes avatar buffer)
 userSchema.methods.toProfileJSON = function () {
-  const obj = this.toObject();
+  return safeProfile(this, this.toObject());
+};
 
-  // Remove avatar buffer data
-  if (obj.profile?.avatar) {
-    const { data, ...avatarMeta } = obj.profile.avatar;
-    obj.profile.avatar = this.avatarUrl; // Replace with URL
+userSchema.statics.fromVerifiedRegistration = function (email, data) {
+  if (!/^\$2[aby]\$12\$[./A-Za-z0-9]{53}$/.test(data.passwordHash || '')) {
+    throw new Error('Verification expired. Please register again.');
   }
-
-  return obj;
+  const user = new this({ email, firstName: data.firstName, lastName: data.lastName,
+    password: data.passwordHash, userType: data.userType, isEmailVerified: true });
+  user.$locals.verifiedPasswordHash = true;
+  return user;
 };
 
 // Static method to find user by email with password

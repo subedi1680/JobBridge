@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useAuth } from "../contexts/AuthContext";
 
 export const useProfileCompletion = () => {
@@ -7,14 +7,14 @@ export const useProfileCompletion = () => {
   const [shouldShowModal, setShouldShowModal] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const fetchProfileCompletion = async () => {
+  const fetchProfileCompletion = useCallback(async () => {
     if (!isAuthenticated || !user) return;
 
     try {
       setLoading(true);
       const token = sessionStorage.getItem("jobbridge_token");
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
-      
+
       const response = await fetch(
         `${apiUrl}/users/profile-completion`,
         {
@@ -44,7 +44,7 @@ export const useProfileCompletion = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthenticated, user]);
 
   const dismissModal = () => {
     setShouldShowModal(false);
@@ -54,13 +54,14 @@ export const useProfileCompletion = () => {
     fetchProfileCompletion();
   };
 
+
+
   useEffect(() => {
     if (isAuthenticated && user && user._id) {
       fetchProfileCompletion();
     }
-  }, [isAuthenticated, user]);
-
-  return {
+  }, [fetchProfileCompletion, isAuthenticated, user]);
+return {
     completionData,
     shouldShowModal,
     loading,

@@ -1,9 +1,10 @@
+import Dialog from "./Dialog";
 import { useState } from "react";
-import { showToast } from "./ToastContainer";
+import { showToast } from "../utils/toast";
 import LocationAutocomplete from "./LocationAutocomplete";
 import SearchableCategories from "./SearchableCategories";
 
-function JobSeekerSetupModal({ isOpen, onClose, onComplete, user }) {
+function JobSeekerSetupModal({ isOpen, onClose, onComplete }) {
   const [isLoading, setIsLoading] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [profileData, setProfileData] = useState({
@@ -398,7 +399,7 @@ function JobSeekerSetupModal({ isOpen, onClose, onComplete, user }) {
   );
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+    <Dialog onClose={onClose} label="JobSeekerSetup" className="w-full max-w-3xl">
       <div className="glass-card max-w-2xl w-full max-h-[90vh] overflow-y-auto rounded-3xl">
         <div className="p-6 lg:p-8">
           {/* Header */}
@@ -451,7 +452,7 @@ function JobSeekerSetupModal({ isOpen, onClose, onComplete, user }) {
               >
                 Skip for now
               </button>
-              
+
               {currentStep < 3 ? (
                 <button
                   onClick={handleNext}
@@ -473,7 +474,7 @@ function JobSeekerSetupModal({ isOpen, onClose, onComplete, user }) {
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

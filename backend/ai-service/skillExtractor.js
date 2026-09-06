@@ -1,5 +1,3 @@
-const natural = require("natural");
-const compromise = require("compromise");
 
 // Common technical skills database
 const TECHNICAL_SKILLS = [

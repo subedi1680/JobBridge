@@ -1,25 +1,6 @@
-import { useEffect } from 'react';
+import Dialog from "./Dialog";
 
 function LegalModal({ isOpen, onClose, type }) {
-  // Close modal on escape key
-  useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'unset';
-    };
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const getContent = () => {
@@ -257,13 +238,14 @@ function LegalModal({ isOpen, onClose, type }) {
   const { title, content } = getContent();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <Dialog onClose={onClose} label="Legal" className="w-full max-w-3xl">
       {/* Backdrop */}
-      <div 
+      <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
         onClick={onClose}
+              aria-label="Close dialog"
       />
-      
+
       {/* Modal */}
       <div className="relative w-full max-w-4xl max-h-[90vh] bg-dark-900 rounded-2xl shadow-2xl border border-dark-700/50 flex flex-col">
         {/* Header */}
@@ -271,6 +253,7 @@ function LegalModal({ isOpen, onClose, type }) {
           <h2 className="text-2xl font-bold text-slate-100">{title}</h2>
           <button
             onClick={onClose}
+              aria-label="Close dialog"
             className="p-2 text-slate-400 hover:text-slate-200 hover:bg-dark-800 rounded-lg transition-colors"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -278,14 +261,14 @@ function LegalModal({ isOpen, onClose, type }) {
             </svg>
           </button>
         </div>
-        
+
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           <div className="prose prose-invert max-w-none">
             {content}
           </div>
         </div>
-        
+
         {/* Footer */}
         <div className="p-6 border-t border-dark-700/50">
           <div className="flex justify-between items-center">
@@ -294,6 +277,7 @@ function LegalModal({ isOpen, onClose, type }) {
             </p>
             <button
               onClick={onClose}
+              aria-label="Close dialog"
               className="btn-primary px-6 py-2"
             >
               Close
@@ -301,7 +285,7 @@ function LegalModal({ isOpen, onClose, type }) {
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

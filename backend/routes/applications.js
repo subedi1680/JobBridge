@@ -1,6 +1,8 @@
 const express = require("express");
 const { body, validationResult } = require("express-validator");
 const path = require("path");
+const mongoose = require("mongoose");
+const { validateFileContent, scanBuffer } = require("../services/fileSafety");
 const Application = require("../models/Application");
 const Job = require("../models/Job");
 const ProfileView = require("../models/ProfileView");
@@ -14,6 +16,19 @@ const upload = require("../middleware/upload");
 const aiService = require("../ai-service");
 
 const router = express.Router();
+for (const key of ["id", "jobId", "applicationId"]) {
+  router.param(key, (req, res, next, value) => {
+    if (!mongoose.isObjectIdOrHexString(value)) return res.status(400).json({ success: false, message: "Invalid ID" });
+    next();
+  });
+}
+router.get("/reusable-cvs", auth, requireUserType("jobseeker"), async (req, res, next) => {
+  try {
+    const applications = await Application.find({ applicant: req.user.userId, "resume.filename": { $exists: true } })
+      .select("resume.originalName resume.uploadedAt").sort({ createdAt: -1 }).limit(20).lean();
+    res.json({ success: true, data: { resumes: applications.map((application) => ({ applicationId: application._id, originalName: application.resume.originalName, uploadedAt: application.resume.uploadedAt })) } });
+  } catch (error) { next(error); }
+});
 
 // @route   POST /api/applications
 // @desc    Apply for a job
@@ -25,6 +40,7 @@ router.post(
     requireUserType("jobseeker"),
     upload.single("cv"), // Handle CV file upload
     body("jobId").isMongoId().withMessage("Invalid job ID"),
+    body("resumeApplicationId").optional().isMongoId(),
     body("coverLetter")
       .optional()
       .isLength({ max: 2000 })
@@ -49,14 +65,6 @@ router.post(
         });
       }
 
-      // Check if CV file was uploaded
-      if (!req.file) {
-        return res.status(400).json({
-          success: false,
-          message: "CV file is required",
-        });
-      }
-
       const { jobId, coverLetter, expectedSalary, questionsAnswers } = req.body;
 
       // Check if job exists and is active
@@ -68,7 +76,7 @@ router.post(
         });
       }
 
-      if (job.status !== "active") {
+      if (job.status !== "active" || (job.applicationDeadline && new Date(job.applicationDeadline) <= new Date())) {
         return res.status(400).json({
           success: false,
           message: "This job is no longer accepting applications",
@@ -89,6 +97,15 @@ router.post(
         });
       }
 
+      if (!req.file && req.body.resumeApplicationId) {
+        const previous = await Application.findOne({ _id: req.body.resumeApplicationId, applicant: req.user.userId }).select("+resume.data");
+        if (!previous?.resume?.data) return res.status(404).json({ success: false, message: "Saved CV not found" });
+        req.file = { buffer: previous.resume.data, mimetype: previous.resume.contentType, originalname: previous.resume.originalName, size: previous.resume.data.length };
+      }
+      if (!req.file) return res.status(400).json({ success: false, message: "CV file is required" });
+      validateFileContent(req.file);
+      const scan = await scanBuffer(req.file.buffer);
+
       // Generate unique filename for CV
       const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
       const extension = path.extname(req.file.originalname);
@@ -107,6 +124,8 @@ router.post(
           originalName: req.file.originalname,
           size: req.file.size,
           uploadedAt: new Date(),
+          scanStatus: scan.status,
+          scannedAt: scan.scannedAt,
         },
         expectedSalary: expectedSalary
           ? {
@@ -183,10 +202,10 @@ router.post(
       res.status(201).json({
         success: true,
         message: "Application submitted successfully",
-        data: { application },
+        data: { application: (() => { const data = application.toObject(); delete data.resume.data; return data; })() },
       });
     } catch (error) {
-      console.error("Apply for job error:", error);
+      if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
 
       // Handle duplicate key error
       if (error.code === 11000) {
@@ -197,6 +216,7 @@ router.post(
         });
       }
 
+      console.error("Apply for job error:", error);
       res.status(500).json({
         success: false,
         message: "Server error",
@@ -262,6 +282,7 @@ router.get(
   async (req, res) => {
     try {
       const { status, jobId, page = 1, limit = 10 } = req.query;
+      if ((jobId && !mongoose.isObjectIdOrHexString(jobId)) || !/^\d+$/.test(String(page)) || Number(page) < 1 || !/^\d+$/.test(String(limit)) || Number(limit) < 1 || Number(limit) > 50 || (status && !["pending", "reviewed", "shortlisted", "interview-scheduled", "interview-completed", "offered", "hired", "rejected", "withdrawn"].includes(status))) return res.status(400).json({ success: false, message: "Invalid application filters" });
 
       const filters = { applicant: req.user.userId };
       if (status) filters.status = status;
@@ -310,6 +331,7 @@ router.get(
   async (req, res) => {
     try {
       const { status, jobId, page = 1, limit = 10 } = req.query;
+      if ((jobId && !mongoose.isObjectIdOrHexString(jobId)) || !/^\d+$/.test(String(page)) || Number(page) < 1 || !/^\d+$/.test(String(limit)) || Number(limit) < 1 || Number(limit) > 50 || (status && !["pending", "reviewed", "shortlisted", "interview-scheduled", "interview-completed", "offered", "hired", "rejected", "withdrawn"].includes(status))) return res.status(400).json({ success: false, message: "Invalid application filters" });
 
       const filters = { employer: req.user.userId };
       if (status) filters.status = status;
@@ -720,7 +742,7 @@ router.get(
   requireUserType("employer"),
   async (req, res) => {
     try {
-      const application = await Application.findById(req.params.applicationId);
+      const application = await Application.findById(req.params.applicationId).select("+resume.data");
 
       if (!application) {
         return res.status(404).json({
@@ -744,21 +766,25 @@ router.get(
         });
       }
 
+      // Legacy/unscanned files remain blocked until actual bytes pass a fresh scan.
+      validateFileContent({ buffer: application.resume.data, mimetype: application.resume.contentType, originalname: application.resume.originalName });
+      await scanBuffer(application.resume.data);
       // Set appropriate headers
       res.set({
         "Content-Type": application.resume.contentType,
-        "Content-Length": application.resume.size,
-        "Content-Disposition": `inline; filename="${application.resume.originalName}"`,
-        "Cache-Control": "private, max-age=3600", // Cache for 1 hour
+        "Content-Length": application.resume.data.length,
+        "Content-Disposition": `attachment; filename="${encodeURIComponent(application.resume.originalName || "cv")}"`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       });
 
       // Send the CV data
       res.send(application.resume.data);
     } catch (error) {
       console.error("Error serving CV:", error);
-      res.status(500).json({
+      res.status(error.statusCode || 500).json({
         success: false,
-        message: "Server error while serving CV",
+        message: error.statusCode ? error.message : "Server error while serving CV",
       });
     }
   },

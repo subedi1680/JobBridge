@@ -37,7 +37,9 @@ const applicationSchema = new mongoose.Schema(
       maxlength: [2000, "Cover letter cannot exceed 2000 characters"],
     },
     resume: {
-      data: Buffer,
+      data: { type: Buffer, select: false },
+      scanStatus: { type: String, enum: ["clean", "pending", "infected"] },
+      scannedAt: Date,
       contentType: String,
       filename: String,
       originalName: String,
@@ -270,9 +272,11 @@ const applicationSchema = new mongoose.Schema(
   },
 );
 
-// Regular index for query performance (no uniqueness constraint)
-// Uniqueness is handled in application logic to allow re-application after withdrawal
-applicationSchema.index({ job: 1, applicant: 1 });
+// MongoDB enforces concurrent submissions; withdrawn records release the pair.
+applicationSchema.index({ job: 1, applicant: 1 }, {
+  name: "unique_live_application", unique: true,
+  partialFilterExpression: { status: { $in: ["pending", "reviewed", "shortlisted", "interview-scheduled", "interview-completed", "offered", "hired", "rejected"] } },
+});
 
 // Indexes for better query performance
 applicationSchema.index({ employer: 1, status: 1, createdAt: -1 });

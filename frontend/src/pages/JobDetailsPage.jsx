@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
@@ -25,14 +25,9 @@ function JobDetailsPage() {
   const [showReportModal, setShowReportModal] = useState(false);
   const { toast, showToast, hideToast } = useToast();
 
-  useEffect(() => {
-    fetchJobDetails();
-    if (user) {
-      checkIfSaved();
-    }
-  }, [jobId, user]);
 
-  const fetchJobDetails = async () => {
+
+  const fetchJobDetails = useCallback(async () => {
     try {
       setIsLoading(true);
       const response = await fetch(
@@ -51,9 +46,9 @@ function JobDetailsPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [jobId]);
 
-  const checkIfSaved = async () => {
+  const checkIfSaved = useCallback(async () => {
     try {
       const token = sessionStorage.getItem("jobbridge_token");
       const response = await fetch(
@@ -71,7 +66,7 @@ function JobDetailsPage() {
     } catch (error) {
       console.error("Error checking saved status:", error);
     }
-  };
+  }, [jobId]);
 
   const handleSaveJob = async () => {
     if (!user) {
@@ -128,15 +123,16 @@ function JobDetailsPage() {
       const token = sessionStorage.getItem("jobbridge_token");
 
       const formData = new FormData();
+      formData.append("jobId", jobId);
       formData.append("cv", cvFile);
       formData.append("coverLetter", coverLetter);
       if (expectedSalary.amount) {
-        formData.append("expectedSalary", expectedSalary.amount);
-        formData.append("salaryPeriod", expectedSalary.period);
+        formData.append("expectedSalary[amount]", expectedSalary.amount);
+        formData.append("expectedSalary[period]", expectedSalary.period);
       }
 
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/applications/${jobId}`,
+        `${import.meta.env.VITE_API_URL}/applications`,
         {
           method: "POST",
           headers: {
@@ -170,7 +166,13 @@ function JobDetailsPage() {
     navigate("/");
   };
 
-  if (isLoading) {
+  useEffect(() => {
+    fetchJobDetails();
+    if (user) {
+      checkIfSaved();
+    }
+  }, [checkIfSaved, fetchJobDetails, jobId, user]);
+if (isLoading) {
     return (
       <div className="min-h-screen bg-dark-950 flex items-center justify-center">
         <div className="text-center">
@@ -464,10 +466,10 @@ function JobDetailsPage() {
 
                     <button
                       type="submit"
-                      disabled={isApplying}
+                      disabled={isApplying || job.status !== 'active' || (job.applicationDeadline && new Date(job.applicationDeadline) <= new Date())}
                       className="w-full btn-primary py-2.5 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {isApplying ? "Submitting..." : "Submit Application"}
+                      {job.status !== 'active' || (job.applicationDeadline && new Date(job.applicationDeadline) <= new Date()) ? "Applications closed" : isApplying ? "Submitting..." : "Submit Application"}
                     </button>
                   </form>
                 </div>

@@ -14,7 +14,7 @@ router.post("/analyze-cv", auth, async (req, res) => {
   try {
     const { applicationId } = req.body;
 
-    const application = await Application.findById(applicationId);
+    const application = await Application.findById(applicationId).select("+resume.data");
 
     if (!application) {
       return res.status(404).json({ message: "Application not found" });
@@ -78,7 +78,7 @@ router.post("/rank-application", auth, async (req, res) => {
   try {
     const { applicationId } = req.body;
 
-    const application = await Application.findById(applicationId)
+    const application = await Application.findById(applicationId).select("+resume.data")
       .populate("job")
       .populate("applicant", "firstName lastName email");
 
@@ -151,7 +151,7 @@ router.get("/rank-all/:jobId", auth, async (req, res) => {
     }
 
     // Get all applications for this job
-    const applications = await Application.find({ job: jobId }).populate(
+    const applications = await Application.find({ job: jobId }).select("+resume.data").populate(
       "applicant",
       "firstName lastName email profile jobSeekerProfile",
     );
@@ -230,7 +230,7 @@ router.get("/application-ranking/:applicationId", auth, async (req, res) => {
   try {
     const { applicationId } = req.params;
 
-    const application = await Application.findById(applicationId)
+    const application = await Application.findById(applicationId).select("+resume.data")
       .populate("applicant", "firstName lastName email")
       .populate("job", "title");
 

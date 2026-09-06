@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/layout/Header";
@@ -19,12 +19,9 @@ function SavedJobsPage() {
     total: 0,
   });
 
-  useEffect(() => {
-    fetchSavedJobs();
-    fetchStats();
-  }, [filter, sortBy]);
 
-  const fetchSavedJobs = async () => {
+
+  const fetchSavedJobs = useCallback(async () => {
     try {
       setLoading(true);
       const token = sessionStorage.getItem("jobbridge_token");
@@ -49,14 +46,14 @@ function SavedJobsPage() {
       } else {
         setError(data.message || "Failed to fetch saved jobs");
       }
-    } catch (error) {
+    } catch {
       setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, sortBy]);
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     try {
       const token = sessionStorage.getItem("jobbridge_token");
       const response = await fetch(
@@ -75,7 +72,7 @@ function SavedJobsPage() {
     } catch (error) {
       console.error("Failed to fetch stats:", error);
     }
-  };
+  }, []);
 
   const removeSavedJob = async (savedJobId) => {
     try {
@@ -151,7 +148,11 @@ function SavedJobsPage() {
     return colors[status] || colors.saved;
   };
 
-  return (
+  useEffect(() => {
+    fetchSavedJobs();
+    fetchStats();
+  }, [fetchSavedJobs, fetchStats, filter, sortBy]);
+return (
     <div className="min-h-screen bg-dark-950 text-slate-100">
       <Header user={user} onLogout={handleLogout} />
 

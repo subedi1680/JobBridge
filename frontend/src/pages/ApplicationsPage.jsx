@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect  } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { applicationAPI } from "../utils/api";
@@ -13,11 +13,9 @@ function ApplicationsPage() {
   const [filter, setFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
 
-  useEffect(() => {
-    fetchApplications();
-  }, [filter]);
 
-  const fetchApplications = async () => {
+
+  const fetchApplications = useCallback(async () => {
     try {
       setLoading(true);
       const filters = {};
@@ -35,7 +33,7 @@ function ApplicationsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
 
   const getStatusColor = (status) => {
     const statusMap = {
@@ -87,7 +85,10 @@ function ApplicationsPage() {
     navigate("/");
   };
 
-  return (
+  useEffect(() => {
+    fetchApplications();
+  }, [fetchApplications, filter]);
+return (
     <div className="min-h-screen bg-dark-950 text-slate-100">
       <Header user={user} onLogout={handleLogout} />
 

@@ -1,5 +1,6 @@
 const express = require("express");
 const { body, validationResult, param, query } = require("express-validator");
+const mongoose = require("mongoose");
 const Job = require("../models/Job");
 const Application = require("../models/Application");
 const SavedJob = require("../models/SavedJob");
@@ -10,7 +11,15 @@ const {
   rankRecommendedJobs,
 } = require("../utils/jobRecommendations");
 
+const { buildJobFilters } = require("../utils/jobFilters");
 const router = express.Router();
+
+router.param("id", (req, res, next, id) => {
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({ success: false, message: "Invalid job ID" });
+  }
+  next();
+});
 
 // @route   GET /api/jobs
 // @desc    Get all active jobs with filtering and pagination
@@ -18,6 +27,14 @@ const router = express.Router();
 router.get(
   "/",
   [
+    query("sortBy").optional().isIn(["createdAt", "title", "salary.min", "salary.max"]),
+    query("sortOrder").optional().isIn(["asc", "desc"]),
+    query("minSalary").optional().isFloat({ min: 0, max: 1e12 }),
+    query("maxSalary").optional().isFloat({ min: 0, max: 1e12 }).custom((value, { req }) => req.query.minSalary === undefined || Number(value) >= Number(req.query.minSalary)),
+    query("salaryCurrency").optional().isString().matches(/^[A-Z]{3}$/),
+    query("salaryPeriod").optional().isIn(["hourly", "monthly", "yearly"]),
+    query("postedWithin").optional().isIn(["1", "7", "30"]),
+    query("minSalary").custom((_value, { req }) => (req.query.minSalary === undefined && req.query.maxSalary === undefined) || (!!req.query.salaryCurrency && !!req.query.salaryPeriod)).withMessage("Salary filters require currency and period"),
     query("page")
       .optional()
       .isInt({ min: 1 })
@@ -28,10 +45,12 @@ router.get(
       .withMessage("Limit must be between 1 and 50"),
     query("search")
       .optional()
+      .isString()
       .isLength({ max: 100 })
       .withMessage("Search term too long"),
     query("location")
       .optional()
+      .isString()
       .isLength({ max: 100 })
       .withMessage("Location filter too long"),
     query("jobType")
@@ -82,48 +101,9 @@ router.get(
         sortOrder = "desc",
       } = req.query;
 
-      // Build filter object
-      const filters = { status: "active" };
-
-      if (location) {
-        filters.location = { $regex: location, $options: "i" };
-      }
-      if (jobType) filters.jobType = jobType;
-      if (workMode) filters.workMode = workMode;
-      if (experienceLevel) filters.experienceLevel = experienceLevel;
-      if (category) filters.category = category;
-
-      let query;
-      let countFilters = { status: "active" };
-
-      if (search) {
-        // Text search
-        query = Job.searchJobs(search, filters);
-        // For count, we need to build the same query structure
-        countFilters = {
-          status: "active",
-          $or: [
-            { title: { $regex: search, $options: "i" } },
-            { description: { $regex: search, $options: "i" } },
-            { skills: { $regex: search, $options: "i" } },
-            { companyName: { $regex: search, $options: "i" } },
-          ],
-        };
-        // Apply additional filters to count
-        Object.keys(filters).forEach((key) => {
-          if (
-            filters[key] !== undefined &&
-            filters[key] !== null &&
-            key !== "status"
-          ) {
-            countFilters[key] = filters[key];
-          }
-        });
-      } else {
-        // Regular filtering
-        query = Job.findActiveJobs(filters);
-        countFilters = filters;
-      }
+      const filters = buildJobFilters(req.query);
+      const countFilters = filters;
+      let query = Job.findActiveJobs(filters);
 
       // Apply sorting
       const sortOptions = {};
@@ -294,14 +274,18 @@ router.get(
       const savedIds = getJobIds(
         savedRecords.filter((record) => record.status === "saved"),
       );
+      // ponytail: rank newest 500 eligible jobs; use indexed retrieval when catalog recall needs grow.
       const candidateJobs = await Job.find({
         status: "active",
+        $or: [{ applicationDeadline: null }, { applicationDeadline: { $gt: new Date() } }],
         _id: { $nin: [...dismissedIds, ...appliedIds] },
       })
         .populate(
           "company",
           "firstName lastName employerProfile.companyName employerProfile.companySize",
         )
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(500)
         .lean();
       const rankedJobs = rankRecommendedJobs({
         jobs: candidateJobs,

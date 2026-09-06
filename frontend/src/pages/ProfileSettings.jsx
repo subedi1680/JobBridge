@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { showToast } from "../components/ToastContainer";
+import { showToast } from "../utils/toast";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import LocationAutocomplete from "../components/LocationAutocomplete";
@@ -467,10 +467,10 @@ function ProfileSettings() {
         showToast("Profile picture updated successfully", "success");
         setSelectedImage(null);
         setImagePreview(null);
-        
+
         // Update avatar in basicInfo
         setBasicInfo((prev) => ({ ...prev, avatar: data.data.avatar }));
-        
+
         // Update user context with the new avatar URL
         updateUser({
           profile: {
