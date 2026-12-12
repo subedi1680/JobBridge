@@ -398,7 +398,7 @@ if (isLoading) {
 
           <div className="lg:col-span-1">
             <div className="lg:sticky lg:top-24">
-              {user && user.userType === "jobseeker" && !hasApplied && (
+              {import.meta.env.VITE_PORTFOLIO_GUEST !== "true" && user && user.userType === "jobseeker" && !hasApplied && (
                 <div className="bg-dark-800/50 backdrop-blur-xl border border-dark-700/50 rounded-xl p-6">
                   <h2 className="text-xl font-bold text-slate-100 mb-4">
                     Apply for this Job

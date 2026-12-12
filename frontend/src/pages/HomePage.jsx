@@ -60,7 +60,7 @@ function HomePage() {
                 >
                   {user?.userType === "employer"
                     ? "Post a job"
-                    : "Hire with JobBridge"}
+                    : import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Explore as guest" : "Hire with JobBridge"}
                 </button>
               </div>
 
@@ -145,7 +145,7 @@ function HomePage() {
                   onClick={() => navigate("/signup")}
                   className="mt-7 inline-flex items-center gap-2 font-bold text-white hover:text-primary-200"
                 >
-                  Start hiring <ArrowRight size={17} aria-hidden="true" />
+                  {import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Try the demo" : "Start hiring"} <ArrowRight size={17} aria-hidden="true" />
                 </button>
               </article>
             </div>
@@ -205,14 +205,14 @@ function HomePage() {
                 Make the next career move clearer.
               </h2>
               <p className="mt-3 text-lg text-slate-300">
-                Create a focused profile or publish your next role.
+                {import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Browse fictional listings and save jobs as a guest." : "Create a focused profile or publish your next role."}
               </p>
             </div>
             <button
               onClick={() => navigate(user ? "/job-listings" : "/signup")}
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-6 font-bold text-primary-900 transition-colors hover:bg-primary-50"
             >
-              {user ? "Browse jobs" : "Create an account"}
+              {user ? "Browse jobs" : import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Guest access" : "Create an account"}
               <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>

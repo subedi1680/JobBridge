@@ -332,17 +332,17 @@ function Header({ onLogout }) {
               </>
             ) : (
               <>
-                <Link
+                {!(import.meta.env.VITE_PORTFOLIO_GUEST === "true") && <Link
                   to={routeFor("login")} onClick={closeMenus}
                   className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white transition-colors"
                 >
                   Sign In
-                </Link>
+                </Link>}
                 <Link
                   to={routeFor("signup")} onClick={closeMenus}
                   className="btn-primary px-5 py-2 text-sm"
                 >
-                  Get Started
+                  {import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Guest access" : "Get Started"}
                 </Link>
               </>
             )}
@@ -452,17 +452,17 @@ function Header({ onLogout }) {
                 </>
               ) : (
                 <div className="pt-3 mt-3 border-t border-dark-700/50 space-y-1">
-                  <Link
+                  {!(import.meta.env.VITE_PORTFOLIO_GUEST === "true") && <Link
                     to={routeFor("login")} onClick={closeMenus}
                     className="w-full text-left px-4 py-2.5 text-sm font-medium text-slate-300 hover:text-white hover:bg-dark-700/50 rounded-lg transition-all"
                   >
                     Sign In
-                  </Link>
+                  </Link>}
                   <Link
                     to={routeFor("signup")} onClick={closeMenus}
                     className="w-full btn-primary text-sm py-2.5"
                   >
-                    Get Started
+                    {import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Guest access" : "Get Started"}
                   </Link>
                 </div>
               )}

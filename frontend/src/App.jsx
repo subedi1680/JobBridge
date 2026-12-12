@@ -4,6 +4,8 @@ import { AuthProvider } from "./contexts/AuthProvider";
 import { useAuth } from "./contexts/AuthContext";
 import ToastContainer from "./components/ToastContainer";
 
+import GuestLogin from "./pages/GuestLogin";
+
 const HomePage = lazy(() => import("./pages/HomePage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const SignUpPage = lazy(() => import("./pages/SignUpPage"));
@@ -156,7 +158,7 @@ function AppContent() {
       <div className="min-h-screen bg-dark-950 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin h-12 w-12 border-4 border-primary-500 border-t-transparent rounded-full mx-auto mb-4"></div>
-          <p className="text-slate-300 text-lg">Loading JobBridge...</p>
+          <p className="text-slate-300 text-lg">{import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? "Opening JobBridge… This can take a minute." : "Loading JobBridge..."}</p>
         </div>
       </div>
     );
@@ -178,7 +180,16 @@ function AppContent() {
         </div>
       }
     >
-      <Routes>
+      {import.meta.env.VITE_PORTFOLIO_GUEST === "true" ? (
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/job-listings" element={<JobListingsPage />} />
+          <Route path="/job-details/:jobId" element={<JobDetailsPage />} />
+          <Route path="/jobseeker/saved-jobs" element={<JobSeekerRoute><SavedJobsPage /></JobSeekerRoute>} />
+          <Route path="/jobseeker/dashboard" element={<JobSeekerRoute><JobSeekerDashboard /></JobSeekerRoute>} />
+          <Route path="*" element={<GuestLogin />} />
+        </Routes>
+      ) : <Routes>
       {/* Public Routes */}
       <Route path="/" element={<HomePage />} />
       <Route
@@ -350,7 +361,7 @@ function AppContent() {
 
       {/* Catch all - redirect to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes>}
     </Suspense>
   );
 }

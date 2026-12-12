@@ -100,9 +100,10 @@ export const authAPI = {
 
   // Login user
   login: async (credentials) => {
-    const response = await apiRequest("/auth/login", {
+    const guest = import.meta.env.VITE_PORTFOLIO_GUEST === "true";
+    const response = await apiRequest(guest ? "/auth/guest" : "/auth/login", {
       method: "POST",
-      body: JSON.stringify(credentials),
+      body: JSON.stringify(guest ? {} : credentials),
     });
 
     if (response.success && response.data.token) {

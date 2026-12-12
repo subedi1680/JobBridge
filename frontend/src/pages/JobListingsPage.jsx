@@ -595,7 +595,7 @@ function JobListingsPage() {
                     >
                       View Details
                     </button>
-                    {user?.userType === "jobseeker" && (
+                    {import.meta.env.VITE_PORTFOLIO_GUEST !== "true" && user?.userType === "jobseeker" && (
                       <button
                         onClick={() => handleApplyClick(job)}
                         className="btn-primary text-sm px-4 py-2"
