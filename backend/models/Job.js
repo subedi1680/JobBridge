@@ -199,7 +199,7 @@ jobSchema.index({ skills: 1 });
 jobSchema.index({ title: "text", description: "text", skills: "text" });
 
 // Pre-save middleware
-jobSchema.pre("save", async function (next) {
+jobSchema.pre("save", async function () {
   // Generate short description if not provided
   if (!this.shortDescription && this.description) {
     this.shortDescription = this.description.substring(0, 150) + "...";
@@ -207,7 +207,7 @@ jobSchema.pre("save", async function (next) {
 
   // Validate salary range
   if (this.salary.min && this.salary.max && this.salary.min > this.salary.max) {
-    next(new Error("Minimum salary cannot be greater than maximum salary"));
+    throw new Error("Minimum salary cannot be greater than maximum salary");
   }
 
   // Ensure company name is properly set
@@ -227,7 +227,6 @@ jobSchema.pre("save", async function (next) {
     }
   }
 
-  next();
 });
 
 // Method to increment view count

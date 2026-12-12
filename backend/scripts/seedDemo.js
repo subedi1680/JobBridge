@@ -37,12 +37,21 @@ async function seed(env = process.env) {
       jobSeekerProfile: { headline: "Frontend developer", skills: ["JavaScript", "React", "CSS"], experience: "entry", experienceLevel: "entry" },
     });
     const titles = ["Frontend Developer", "Backend Developer", "Product Designer", "QA Engineer", "Marketing Associate", "Data Analyst"];
+    const teams = ["Phewa Studio", "Seti Digital", "Sajha Labs", "Himal Systems", "Taal Creative", "Bheri Analytics"];
+    const descriptions = [
+      "Build accessible React components for a travel planner. Pair with designers to improve the booking experience on slower connections.",
+      "Design a Node.js API for a logistics dashboard. Work on data models, automated tests and performance monitoring.",
+      "Interview shop owners and prototype the inventory tools they use every day. Test your designs with a small research team.",
+      "Plan release checks for a mobile commerce platform and write browser tests for the most important checkout flows.",
+      "Work with a mentor to plan a campaign for a new illustration studio. Track the results and share the lessons with the team.",
+      "Turn monthly sales reports into useful dashboards. Help regional teams understand trends and spot data quality issues."
+    ];
     await Job.create(titles.map((title, index) => ({
-      title, company: employer._id, companyName: "Synthetic Studio", location: index % 2 ? "Remote" : "Kathmandu",
-      description: `Synthetic demonstration role: ${title}. Collaborate with a small team, document decisions and deliver accessible, tested work. This is not a real vacancy.`,
+      title, company: employer._id, companyName: teams[index], location: index % 2 ? "Remote" : index === 2 ? "Kathmandu" : "Pokhara",
+      description: descriptions[index],
       jobType: index === 4 ? "internship" : "full-time", workMode: index % 2 ? "remote" : "hybrid",
       experienceLevel: index < 2 ? "entry" : "mid", category: index === 4 ? "marketing" : index === 2 ? "design" : "technology",
-      skills: index === 0 ? ["React", "JavaScript", "CSS"] : index === 1 ? ["Node.js", "MongoDB"] : ["Communication"],
+      skills: [["React", "JavaScript", "CSS"], ["Node.js", "MongoDB"], ["Figma","UX research"], ["Testing","Playwright"], ["Copywriting","Analytics"], ["SQL","Python"]][index],
       salary: { min: 30000 + index * 5000, max: 50000 + index * 5000, currency: "NPR", period: "monthly" },
       applicationDeadline: new Date(Date.now() + 30 * 86400000), status: "active",
     })));

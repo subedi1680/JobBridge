@@ -300,7 +300,7 @@ applicationSchema.virtual("formattedExpectedSalary").get(function () {
 });
 
 // Pre-save middleware to add timeline entry
-applicationSchema.pre("save", function (next) {
+applicationSchema.pre("save", function () {
   if (this.isNew) {
     this.timeline.push({
       action: "applied",
@@ -313,7 +313,6 @@ applicationSchema.pre("save", function (next) {
       timestamp: new Date(),
     });
   }
-  next();
 });
 
 // Method to update status with timeline

@@ -286,22 +286,15 @@ userSchema.index({ userType: 1 });
 userSchema.index({ createdAt: -1 });
 
 // Pre-save middleware to hash password
-userSchema.pre("save", async function (next) {
+userSchema.pre("save", async function () {
   // Only hash the password if it has been modified (or is new)
-  if (!this.isModified("password")) return next();
+  if (!this.isModified("password")) return;
 
   // Only the verified-registration factory sets this server-side flag.
-  if (this.isNew && this.$locals.verifiedPasswordHash) return next();
+  if (this.isNew && this.$locals.verifiedPasswordHash) return;
 
-  try {
-    // Hash password with cost of 12
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
-    if (!this.isNew) this.sessionVersion = (this.sessionVersion || 0) + 1;
-    next();
-  } catch (error) {
-    next(error);
-  }
+  this.password = await bcrypt.hash(this.password, 12);
+  if (!this.isNew) this.sessionVersion = (this.sessionVersion || 0) + 1;
 });
 
 // Method to check password
