@@ -32,6 +32,7 @@ class NotificationService {
 
       // Send email if requested and user has email notifications enabled
       if (
+        process.env.PORTFOLIO_GUEST !== "true" &&
         sendEmail &&
         notification.recipient.notificationSettings?.emailNotifications
       ) {

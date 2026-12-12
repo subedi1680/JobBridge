@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const emailService = require('../utils/emailService');
 mock.method(emailService, 'generatePIN', () => '123456');
 mock.method(emailService, 'generateResetToken', () => 'a'.repeat(64));
-for (const name of ['sendVerificationEmail', 'sendPasswordResetEmail', 'sendPasswordResetConfirmation']) mock.method(emailService, name, async () => ({ success: true }));
+for (const name of ['sendNotificationEmail', 'sendVerificationEmail', 'sendPasswordResetEmail', 'sendPasswordResetConfirmation']) mock.method(emailService, name, async () => ({ success: true }));
 const NodeClam = require('clamscan');
 mock.method(NodeClam.prototype, 'init', async () => ({ scanStream: async () => ({ isInfected: false }) }));
 const aiService = require('../ai-service');
