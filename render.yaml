@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: jobbridge-guest
+    runtime: docker
+    branch: deploy/hosting
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
