@@ -35,6 +35,9 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
+        env:
+          # Hosted test runners use the bundled CPU runtime.
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       - run: npm test
       - run: npm run test:integration
       - run: npm audit --audit-level=high
