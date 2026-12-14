@@ -29,6 +29,7 @@ export default function Board() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [waking, setWaking] = useState(false)
   const [detail, setDetail] = useState(null)
   const dialog = useRef(null)
   useEffect(() => {
@@ -44,8 +45,15 @@ export default function Board() {
         } catch (err) { if (sessionStorage.getItem(sessionKey)) throw err }
       }
     }
-    load().catch(err => { if (!signal.aborted) setError(err.message) }).finally(() => setLoading(false))
-    return () => controller.abort()
+    const notice = setTimeout(() => setWaking(true), 2500)
+    const timeout = setTimeout(() => controller.abort(), 75000)
+    function clearTimers() {
+      clearTimeout(notice)
+      clearTimeout(timeout)
+    }
+    load().catch(() => setError('The job board hasn’t loaded. Please try again in a moment.'))
+      .finally(() => { clearTimers(); setLoading(false) })
+    return () => { clearTimers(); controller.abort() }
   }, [])
   useEffect(() => {
     if (detail) dialog.current.showModal()
@@ -106,7 +114,10 @@ export default function Board() {
         <div className="filters">{positions.map(p=><button key={p} aria-pressed={filter===p} onClick={()=>setFilter(p)}>{filter===p && <Check size={14}/>}{p}</button>)}</div>
       </div>
       {error && <p role="alert">{error} <button onClick={()=>location.reload()}>Retry</button></p>}
-      {loading ? <p className="empty" role="status">Opening the job board… The server can take a minute to start.</p> :
+      {loading ? <div className="empty startup" role="status" aria-atomic="true">
+        <strong>Opening the job board…</strong>
+        {waking && <span>The free demo server may be waking up. Listings will appear here automatically, usually within a minute.</span>}
+      </div> :
       <div className="grid">
         {visible.map((job, i)=><article key={job._id} style={{animationDelay:i*45+'ms'}}>
           <div className="line"><span className={'mark '+job.category}>{job.companyName.split(' ').map(x=>x[0]).join('')}</span>

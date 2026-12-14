@@ -1,6 +1,23 @@
 # JobBridge
 
-A React and Express job portal connecting job seekers and employers. Includes searchable jobs, saved opportunities, CV applications, hiring status tracking, messaging, moderation, and explainable matching.
+A job board for Nepal. Compare openings by location, skills and salary, then build a shortlist.
+
+**[Live demo](https://jobbridge-rajan.vercel.app/)** · [Case study](https://www.subedirajan.com.np/projects/jobbridge/)
+
+![React](https://img.shields.io/badge/React-252943?style=flat&logo=react&logoColor=white) ![Express](https://img.shields.io/badge/Express-252943?style=flat&logo=express&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-252943?style=flat&logo=mongodb&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-252943?style=flat&logo=redis&logoColor=white)
+
+![Job listings with search and work filters](docs/screenshots/jobbridge-board.webp)
+
+## Try it
+
+1. Search for **Frontend** and open a role to see the skills and salary range.
+2. Save the role, clear your search and open **Saved** to find it again.
+
+The guest board uses fictional listings. Saves are temporary and scoped to your tab. The free server may need about a minute to wake up. Applications and CV uploads are disabled in this demo.
+
+| Role details | Saved roles |
+| --- | --- |
+| ![Role details](docs/screenshots/jobbridge-role.webp) | ![Saved roles](docs/screenshots/jobbridge-saved.webp) |
 
 ## Run locally
 
@@ -26,13 +43,13 @@ npm run dev
 
 Frontend: `http://localhost:5173`. API readiness: `http://localhost:5000/api/health`.
 
-## Synthetic demo
+## Local demo with test accounts
 
 Set `ALLOW_DEMO_SEED=true`, a `DEMO_PASSWORD` of at least 16 characters (at most 72 UTF-8 bytes), and `DEMO_MONGODB_URI=mongodb://127.0.0.1:27017/jobbridge_demo_local`, then run `npm run seed:demo` from `backend/`. The seeder refuses remote or nonempty databases. Point `MONGODB_URI` at that same local database to view it.
 
 Demo accounts: `employer@example.com` and `candidate@example.com`, using the password you supplied. Six fictional vacancies are clearly labelled. Do not use real applicant data for a portfolio demo.
 
-Walkthrough: sign in as employer, post a role, sign in as candidate, filter/save/apply with a synthetic PDF, sign in as employer to review it, then view the updated status as the candidate. The application dialog supports session-scoped drafts and reuse of your own previously submitted CV. Capture screenshots/video only after this flow works in your configured environment; no public demo URL is claimed here.
+Walkthrough: sign in as employer, post a role, sign in as candidate, filter/save/apply with a synthetic PDF, sign in as employer to review it, then view the updated status as the candidate. The application dialog supports session-scoped drafts and reuse of your own previously submitted CV.
 
 ## Verification
 

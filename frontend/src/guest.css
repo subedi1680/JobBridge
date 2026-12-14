@@ -59,4 +59,9 @@ dialog .save{background:var(--blue);color:white;min-height:48px}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}}
 @media(max-width:1120px){.hero{background-size:47% auto}.hero p,.search{max-width:50%}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){nav{height:66px}.hero{margin-top:20px;padding:25px 20px 124px;background-size:auto 123px}.hero p,.search{max-width:100%;font-size:15px}.search{margin-top:18px;padding:13px}.grid{grid-template-columns:1fr}.toolbar{margin-top:25px}.filters button{font-size:13px;padding:6px 9px}.logo{font-size:20px}.saved{padding-inline:5px}article{padding:21px}dialog{padding:28px}}
+.startup{display:grid;justify-items:center;gap:8px;text-align:center}
+.startup strong{color:var(--blue);font-size:16px}
+.startup span{max-width:44ch;font-size:15px;text-wrap:balance}
+.startup::before{content:"";width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--blue);animation:wake 1s linear infinite}
+@keyframes wake{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
